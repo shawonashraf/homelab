@@ -1,23 +1,45 @@
 #!/bin/sh
-# Installs the two host-side systemd user units and starts the docker stack.
-# Re-runnable. Moves a strata that is running outside systemd into the unit.
+# Installs the homelab core stack: docker compose up. Strata is optional and is
+# NOT touched here — see install-strata.sh. Re-runnable.
 set -eu
 cd "$(dirname "$0")"
-mkdir -p ~/.config/systemd/user
-ln -sf "$PWD/systemd/strata.service" "$PWD/systemd/morgoth-admin.service" ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable morgoth-admin.service strata.service
-systemctl --user restart morgoth-admin.service
 
-if ! systemctl --user is-active -q strata.service && pgrep -f 'serve/server.py --engine strata' >/dev/null; then
-  echo "stopping the strata started outside systemd, then starting it as strata.service (model reload ~1-2 min)"
-  pkill -f 'serve/server.py --engine strata'
-  while pgrep -f 'serve/server.py --engine strata' >/dev/null; do sleep 1; done
+command -v docker >/dev/null 2>&1 || { echo "error: docker not found" >&2; exit 1; }
+docker compose version >/dev/null 2>&1 || { echo "error: docker compose plugin not found" >&2; exit 1; }
+
+if [ ! -f .env ]; then
+  cp .env.example .env
+  chmod 600 .env
+  echo "Created .env from .env.example. Fill in every REQUIRED value, then re-run."
+  exit 1
 fi
-systemctl --user start strata.service
 
-docker compose up -d
-echo "homepage  http://localhost:3000"
-echo "litellm   http://localhost:4000/ui  (login: your LiteLLM admin account)"
-echo "admin     http://localhost:2027     (user: admin, password: ADMIN_TOKEN in .env)"
-echo "note: 'loginctl enable-linger $USER' (needs sudo) keeps the user units running when you log out"
+# A required value counts as missing when its line is absent, empty after
+# stripping CR (CRLF files) or surrounding quotes — all three let a half-configured
+# stack through a naive check.
+missing=""
+for v in WEB_USER WEB_PASSWORD AUTH_SECRET ADMIN_TOKEN LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS; do
+  raw=$(grep -m1 "^${v}=" .env 2>/dev/null | tr -d '\r')
+  val=${raw#*=}
+  case "$val" in
+    '"'*'"') val=${val#\"}; val=${val%\"} ;;
+    "'"*"'") val=${val#\'}; val=${val%\'} ;;
+  esac
+  [ -n "$val" ] || missing="$missing $v"
+done
+[ -z "$missing" ] || {
+  echo "error: these .env values are missing or empty:" >&2
+  for m in $missing; do echo "  $m" >&2; done
+  exit 1
+}
+
+mkdir -p hermes_wd
+docker compose up -d --build
+
+echo
+echo "homelab   http://localhost:2023        (or your PUBLISH_PORT; sign in with WEB_USER/WEB_PASSWORD)"
+echo "litellm   http://localhost:2023/litellm/ui   (first login: see docs/litellm.md)"
+echo "hermes    http://localhost:2023/hermes/      (login: HERMES_DASHBOARD_BASIC_AUTH_* from .env)"
+echo
+echo "Models and endpoints are added in the LiteLLM UI — nothing is hardcoded here."
+echo "Strata is optional: run ./install-strata.sh if you want the control page."

@@ -1,0 +1,58 @@
+# homelab
+
+Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md for URLs and logins.
+
+## Facts that are not obvious from the files
+
+- Network layout: caddy and homepage run `network_mode: host` (they need host-loopback reach: the
+  `/admin/` and `/strata/` routes, status widgets). auth, litellm, postgres and hermes are on the
+  `backend` bridge with loopback-only published ports. Nothing host-facing binds `0.0.0.0`.
+- Models live in LiteLLM's postgres database (`STORE_MODEL_IN_DB`), added through `/litellm/ui`.
+  `litellm/config.yaml` is bootstrap-only — do not add a `model_list` back. Core files (compose,
+  litellm config, install.sh, .env.example, services/) must not reference a specific endpoint,
+  model name, or port; the Strata opt-in files (`systemd/`, `install-strata.sh`, the `/strata/` and
+  `/admin/` Caddyfile blocks, the dashboard tiles) are exempt.
+- Strata (`~/Projects/strata`) is a separate project. Do not edit it from here. `strata.service`
+  and `homelab-admin.service` are **systemd user units**, not containers; `install-strata.sh`
+  symlinks the unit files into `~/.config/systemd/user/`, and `homelab-admin` runs the Rust binary
+  `target/release/homelab-admin` that script builds. Strata is optional: never started or enabled
+  by default.
+- `.env` holds all secrets and is read by both docker compose and `homelab-admin.service`
+  (EnvironmentFile; assumes the repo is at `~/Projects/homelab`). After changing it:
+  `docker compose up -d`, plus `systemctl --user restart homelab-admin.service` when the admin
+  unit is installed.
+- `LITELLM_SALT_KEY` must never change once set; it encrypts credentials stored in postgres.
+- LiteLLM env-credential login is disabled on purpose. The only UI login is the admin account in
+  the database. Do not add `UI_USERNAME` / `UI_PASSWORD` back.
+- The control page checks only the password (`ADMIN_TOKEN`); the username is ignored. Behind caddy
+  (`/admin/`) the login page is the auth and caddy injects the token itself.
+- Caddy (`caddy/Caddyfile`, `127.0.0.1:2023` by default, `PUBLISH_PORT` overrides) is the only port
+  exposed by Tailscale Funnel. Caddy's admin API sits on its default `127.0.0.1:2019`, so do not
+  reuse 2019.
+- Login = `homelab-auth` (Rust, `services/auth`, container `auth`, loopback :2024) via caddy
+  `forward_auth`. The protected `handle` blocks use `route { import login; uri strip_prefix ...;
+  reverse_proxy }` on purpose: `handle_path` would strip the prefix before the auth check and break
+  the return-to URL. The page template uses `{{rd}}` placeholders, not `%` formatting, because the
+  CSS contains `%`.
+- Hermes runs in compose (`nousresearch/hermes-agent`): the dashboard is an s6 service enabled by
+  `HERMES_DASHBOARD=1` on :9119, and a non-loopback bind requires the
+  `HERMES_DASHBOARD_BASIC_AUTH_*` credentials (it fails closed without them). It is proxied at
+  `/hermes/` with the prefix stripped and `X-Forwarded-Prefix: /hermes` set; hermes rewrites its
+  asset URLs from that header. Not behind our login page because its apps authenticate with their
+  own tokens. Its LiteLLM base URL includes the `/litellm` root path.
+- LiteLLM uses `SERVER_ROOT_PATH=/litellm`; its API is `/litellm/v1` everywhere, including on :4000
+  directly.
+- Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
+  `docker compose restart <svc>`; `up -d` won't notice.
+- Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,
+  `homelab-hermes-data`) so a project or directory rename can never orphan data. Keep the pins.
+
+## Working here
+
+- Run `cargo test` after touching `services/` (workspace members `homelab-auth`, `homelab-admin`).
+  Keep both services dependency-light.
+- Validate compose changes with `docker compose config -q` before `up`.
+- Restarting `strata.service` reloads ~50 GB of model weights and takes 1-3 minutes. Do not restart
+  it to "check" things; use `curl -u admin:$ADMIN_TOKEN http://127.0.0.1:2027/status` instead.
+- Commits follow the user's git rules: commit after each tested task, never push without asking
+  first, never touch branches unasked, no co-author trailers.

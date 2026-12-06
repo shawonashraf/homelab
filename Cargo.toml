@@ -1,0 +1,16 @@
+[workspace]
+members = ["services/auth", "services/admin"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+# Small, fast binaries for the container images.
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "z"
+panic = "abort"

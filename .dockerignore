@@ -1,0 +1,9 @@
+# Keep the Docker build context small and keep secrets out of image layers.
+.git
+target
+**/target
+.env
+.remember
+homepage/logs
+node_modules
+*.log

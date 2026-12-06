@@ -5,3 +5,5 @@ homepage/custom.css
 homepage/custom.js
 homepage/kubernetes.yaml
 homepage/proxmox.yaml
+target/
+hermes_wd/

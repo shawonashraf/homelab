@@ -1,141 +1,101 @@
-# morgoth
+# homelab
 
-A single front door for a self-hosted LLM box. One reverse proxy, one login page, and a dashboard in
-front of a local [Strata](https://github.com/Niko1221/Strata) inference server, a [LiteLLM](https://docs.litellm.ai)
-proxy, and whatever else runs on the machine. Built to be published through a single port, for example with
-[Tailscale Funnel](https://tailscale.com/kb/1223/funnel).
+A local homelab LLM/VLM inference setup. It uses LiteLLM for model management, with the option to add api keys from any inference endpoints (local or cloud) and can be exposed to the internet via Tailscale Funnel (optional). This setup includes a reverse proxy via caddy which connects a dashboard with user login, LiteLLM and a Hermes agent gateway under the same base url. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.  
 
-```
-internet ── Tailscale Funnel (TLS) ──> caddy 127.0.0.1:2023
-                                          ├─ /            homepage      (login page)
-                                          ├─ /admin/      strata control page (login page, token injected)
-                                          ├─ /strata/     strata's own chat UI (login page)
-                                          ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
-                                          ├─ /hermes/     Hermes Agent gateway (its own login)
-                                          └─ /auth/       login + session cookie service
+```text
+internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
+                                                        ├─ /            homepage      (login page)
+                                                        ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
+                                                        ├─ /hermes/     Hermes Agent gateway (its own login)
+                                                        ├─ /auth/       login + session cookie service
+                                                        ├─ /admin/      strata control page (optional, login page, token injected)
+                                                        └─ /strata/     strata's own chat UI (optional)
 ```
 
-Everything except caddy listens on loopback only.
+>[!NOTE]
+> caddy and homepage are host-networked (they need host-loopback reach for `/admin/`, `/strata/`
+> and status widgets); everything else runs on a bridge network with loopback-only published ports. `0.0.0.0` is not bound to any service.
 
-## What's in the box
+## Services
 
-| Piece | Runs as | Port | Notes |
+| Service | Runs as | Port | Notes |
 | --- | --- | --- | --- |
-| [caddy](caddy/Caddyfile) | docker | 2023 | path routing, `forward_auth` to the login service |
-| [auth](auth/server.py) | docker | 2024 | login page; stateless HMAC-signed session cookie, no database |
-| [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
-| [litellm](litellm/config.yaml) + postgres | docker | 4000, 5432 | OpenAI-compatible proxy, virtual keys, logs, spend |
-| [admin](admin/server.py) | systemd user unit | 2027 | start / stop / restart the model server, tail its logs |
-| strata | systemd user unit | 2026 | the inference server itself, unchanged |
+| [caddy](caddy/Caddyfile) | docker (host net) | 2023 | path routing, `forward_auth` to the login service |
+| [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
+| [homepage](homepage/) | docker (host net) | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
+| [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
+| hermes | docker | 9119 (loopback) | Hermes Agent gateway; takes its models from LiteLLM; its own login |
+| strata *(optional)* | systemd user unit | 2026 | your inference server; installed and started only if you choose |
+| [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
 
-The two Python services use only the standard library and have unit tests.
+The two Rust services have unit tests (`cargo test`).
 
-## Requirements
+## Getting Started
 
-- Linux with systemd, docker and the compose plugin.
-- A working Strata install. The unit file assumes `~/Projects/strata` with a `.venv` and a `strata-<model>.json`
-  config; edit [systemd/strata.service](systemd/strata.service) if yours differs.
-- This repo checked out at `~/Projects/morgoth` (the admin unit's `EnvironmentFile` points there).
+Prerequisites: docker with the compose plugin. Rust and systemd are needed only
+for the optional [strata extras](docs/strata.md).
 
-## Quick start
+>[!IMPORTANT]
+> Docker host networking must be enabled.
 
-Installing with a coding agent? Point it at [AI_INSTALL.md](AI_INSTALL.md); it contains the checks, the adaptations
-and the verification commands.
+1. **Clone the repository**
 
-```sh
-cp .env.example .env            # fill in every value; generators are noted inline
-./install.sh                    # links + enables the user units, starts strata, docker compose up -d
-```
+   ```sh
+   git clone https://github.com/shawonashraf/homelab.git && cd homelab
+   ```
 
-Then open http://localhost:2023 and sign in with `WEB_USER` / `WEB_PASSWORD`.
+2. **Configuration** — `cp .env.example .env && chmod 600 .env`, then fill in every required value:
 
-To publish it:
+   | Variable | What it is | Example value |
+   | --- | --- | --- |
+   | `WEB_USER` / `WEB_PASSWORD` | login page credentials | your name / `openssl rand -hex 16` |
+   | `AUTH_SECRET` | signs session cookies; rotating it logs everyone out | `openssl rand -hex 32` |
+   | `ADMIN_TOKEN` | strata control page password (optional feature) | `openssl rand -hex 16` |
+   | `LITELLM_MASTER_KEY` | LiteLLM admin key; also what hermes uses | `sk-` + `openssl rand -hex 16` |
+   | `LITELLM_SALT_KEY` | encrypts keys stored in LiteLLM's DB — never change after first start | `openssl rand -hex 32` |
+   | `POSTGRES_PASSWORD` | LiteLLM's database | `openssl rand -hex 16` |
+   | `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` | hermes dashboard login | any username / `openssl rand -hex 16` |
+   | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023` for local-only; add your public hostname when publishing |
 
-```sh
-sudo tailscale funnel --bg 2023
-```
+   Optional values (publishing port, session TTL, hermes model pinning, the Claude Code
+   classifier, the strata key) are commented in `.env.example`.
 
-`install.sh` is re-runnable. If a strata process is already running outside systemd, it is stopped and started again
-as `strata.service` (the model reloads, which takes a minute or two).
+3. **Install** — `./install.sh`. It refuses empty required values, runs
+   `docker compose up -d --build`, and never touches strata. Re-runnable.
 
-## Configuration
+4. **Sign in** — open `http://localhost:2023` and sign in with `WEB_USER` / `WEB_PASSWORD`. If you would like to publish via tailscale funnels, set the `PUBLISH_PORT` value in your `.env` and then run: `sudo tailscale funnel --bg $PUBLISH_PORT`. Alternatively you can also mention the port number in `sudo tailscale funnel --bg port`.
 
-All secrets live in `.env` (gitignored). See [.env.example](.env.example) for the list. In short:
+5. **Create your LiteLLM account** (one-time) — the proxy UI is locked until a database admin
+   exists: briefly allow env login, sign in as `admin` with the master key, create your user,
+   lock it again. Steps: [docs/litellm.md](docs/litellm.md#first-ui-login-one-time).
 
-| Variable | Used by |
+6. **Add your first model** — in the LiteLLM UI (`/litellm/ui`), add your endpoint, either cloud or local (lm studio, omlx, strata, llama.cpp etc.). To verify that the endpoint is working, run:
+
+   ```bash
+   . ./.env
+   curl -s http://localhost:4000/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
+   ```
+
+7. **Agents** — [Hermes agent gateway](docs/hermes.md) · [Claude Code with a local
+   auto-mode classifier](docs/claude-code.md) · [strata control page](docs/strata.md).
+
+## Shutting down the services
+
+- Run `docker compose down` inside the project directory.
+
+## Security Notes
+
+- Security posture: [docs/security.md](docs/security.md).
+
+## Docs
+
+| Doc | Contents |
 | --- | --- |
-| `STRATA_SERVER_MORGOTH_KEY` | strata's API key, passed to LiteLLM and the admin status check |
-| `LITELLM_MASTER_KEY`, `LITELLM_SALT_KEY`, `POSTGRES_PASSWORD` | LiteLLM. Never change the salt key after first start |
-| `ADMIN_TOKEN` | the control page; caddy injects it after you pass the login page |
-| `WEB_USER`, `WEB_PASSWORD`, `AUTH_SECRET` | the login page and its session cookie |
-| `HOMEPAGE_ALLOWED_HOSTS` | homepage's host check; set it to your public hostname |
-
-After editing `.env`, `litellm/config.yaml` or `caddy/Caddyfile`:
-
-```sh
-systemctl --user restart morgoth-admin.service && docker compose up -d && docker compose restart litellm caddy
-```
-
-(bind-mounted config files are not noticed by `up -d`, hence the explicit restart.)
-
-## Using it
-
-LiteLLM is the API everyone should talk to. Base URL `https://<your host>/litellm/v1` (locally
-`http://localhost:4000/litellm/v1`), model name from `litellm/config.yaml`, key = `LITELLM_MASTER_KEY` or a virtual
-key made in the UI at `/litellm/ui`.
-
-```sh
-curl https://<your host>/litellm/v1/chat/completions -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"qwen3.8-flash-next","messages":[{"role":"user","content":"hi"}]}'
-```
-
-The control page at `/admin/` has Start / Restart / Stop buttons and a log tail. The same thing as an API, directly on
-the host:
-
-```sh
-curl -u admin:$ADMIN_TOKEN http://127.0.0.1:2027/status
-curl -u admin:$ADMIN_TOKEN -X POST http://127.0.0.1:2027/restart   # also /start /stop, GET /logs
-```
-
-`/auth/logout` ends the browser session.
-
-## LiteLLM UI accounts
-
-`litellm/config.yaml` ships with `disable_env_credential_login: true`, which also blocks signing in with the master
-key. For the very first login, comment that line out, restart litellm, sign in to `/litellm/ui` as `admin` with the
-master key, create your own admin user, then put the line back and restart again **immediately**. While the env login
-is enabled, anyone holding the master key or the `UI_USERNAME`/`UI_PASSWORD` env values can sign in as a proxy admin
-with a shared static secret, so do not leave it on longer than that one session. From then on only database accounts
-can sign in. [AI_INSTALL.md](AI_INSTALL.md) step 9 spells this out.
-
-## Adapting it
-
-- **Different model or server**: change `model_list` in `litellm/config.yaml` and `ExecStart` in
-  `systemd/strata.service`. The admin service only needs the unit name (`STRATA_UNIT`) and the `/v1/models` URL.
-- **Another service behind the proxy**: add a `handle` block to the Caddyfile and a tile to `homepage/services.yaml`.
-  Add `import login` inside a `route { ... }` to put it behind the login page; see the `/admin/` block for the
-  prefix-stripping pattern.
-- **No Tailscale**: anything that terminates TLS and forwards to `127.0.0.1:2023` works (cloudflared, nginx, caddy
-  with a real domain).
-
-## Security notes
-
-- The login page has a one-second delay on failed attempts but no lockout. Use a long random password.
-- Sessions last 30 days (`AUTH_TTL_SECONDS`). Rotating `AUTH_SECRET` logs every browser out.
-- Services with their own authentication (LiteLLM, Hermes) are deliberately not behind the login page so their API
-  clients keep working.
-- Without `loginctl enable-linger <user>`, the systemd user units stop when you log out.
-
-## Development
-
-```sh
-python3 -m unittest admin/test_admin.py auth/test_auth.py
-docker compose config -q
-```
-
-See [CLAUDE.md](CLAUDE.md) for the non-obvious decisions.
-
-## License
-
-[MIT](LICENSE)
+| [docs/litellm.md](docs/litellm.md) | first UI login, adding models/endpoints, API and keys |
+| [docs/hermes.md](docs/hermes.md) | agent gateway: login, models, operations |
+| [docs/strata.md](docs/strata.md) | optional strata install, control page, serving through LiteLLM |
+| [docs/claude-code.md](docs/claude-code.md) | Claude Code against LiteLLM + auto-mode classifier |
+| [docs/upgrading.md](docs/upgrading.md) | migrating a machine from the old `morgoth` name |
+| [docs/security.md](docs/security.md) | security notes |
+| [AI_INSTALL.md](AI_INSTALL.md) | agent-driven installation guide |
+| [CLAUDE.md](CLAUDE.md) | non-obvious decisions, for coding agents |

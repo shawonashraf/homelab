@@ -1,41 +1,55 @@
-# All services use the host network: strata listens on 127.0.0.1:2026 only, and
-# the LiteLLM proxy and homepage widgets must reach it (and the admin service) there.
+# Homelab front door. caddy and homepage are host-networked because they need
+# host-loopback reach (the /admin/ and /strata/ routes, status widgets); everything
+# else is on the bridge network and publishes loopback-only ports for caddy.
+# Nothing host-facing binds 0.0.0.0.
+name: homelab
+
+networks:
+  backend:
+    driver: bridge
+
 services:
   caddy:
     image: caddy:2-alpine
     container_name: caddy
-    network_mode: host # 127.0.0.1:2023, the only port to publish (tailscale funnel 443 -> 2023)
+    network_mode: host # binds 127.0.0.1:${PUBLISH_PORT:-2023}; tailscale funnel fronts it
     environment:
-      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set in .env}
+      PUBLISH_PORT: ${PUBLISH_PORT:-2023}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+      - homelab-caddy-data:/data
     restart: unless-stopped
 
   auth:
-    image: python:3.12-alpine
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    image: homelab-auth:latest
     container_name: auth
-    network_mode: host # 127.0.0.1:2024, only caddy talks to it
-    command: ["python", "-I", "/app/server.py"]
+    networks: [backend]
+    ports:
+      - "127.0.0.1:2024:2024" # only caddy talks to it
     environment:
-      WEB_USER: ${WEB_USER}
-      WEB_PASSWORD: ${WEB_PASSWORD}
-      AUTH_SECRET: ${AUTH_SECRET}
-    volumes:
-      - ./auth/server.py:/app/server.py:ro
+      WEB_USER: ${WEB_USER:?set in .env}
+      WEB_PASSWORD: ${WEB_PASSWORD:?set in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?set in .env}
+      AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-}
     restart: unless-stopped
 
   homepage:
     image: ghcr.io/gethomepage/homepage:latest
     container_name: homepage
-    network_mode: host # :3000
+    network_mode: host # :3000; widgets poll host-loopback services directly
     environment:
-      HOSTNAME: 127.0.0.1 # bind loopback only; the tunnel/reverse proxy fronts it later
+      HOSTNAME: 127.0.0.1
       PUID: 1000
       PGID: 1000
       HOMEPAGE_ALLOWED_HOSTS: ${HOMEPAGE_ALLOWED_HOSTS}
       HOMEPAGE_VAR_ADMIN_TOKEN: ${ADMIN_TOKEN}
       HOMEPAGE_VAR_LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME}
+      HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}
     volumes:
       - ./homepage:/app/config
     restart: unless-stopped
@@ -43,14 +57,13 @@ services:
   postgres:
     image: postgres:17-alpine
     container_name: litellm-db
-    network_mode: host # :5432
-    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    networks: [backend]
     environment:
       POSTGRES_USER: litellm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       POSTGRES_DB: litellm
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - homelab-pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U litellm"]
       interval: 5s
@@ -60,22 +73,113 @@ services:
   litellm:
     image: ghcr.io/berriai/litellm-database:main-stable
     container_name: litellm
-    network_mode: host # :4000, UI at /ui
-    command: ["--config", "/app/config.yaml", "--host", "127.0.0.1", "--port", "4000"]
+    networks: [backend]
+    ports:
+      - "127.0.0.1:4000:4000"
+    # The image's ENTRYPOINT (docker/prod_entrypoint.sh) just execs `litellm "$@"`
+    # (its ddtrace and admin-agent branches are inert here), so we override it to
+    # run the config wrapper and exec litellm ourselves.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        cp /app/config.yaml /tmp/litellm-config.yaml
+        if [ -n "$$CLASSIFIER_MODEL" ]; then
+          if [ -z "$$CLASSIFIER_API_BASE" ]; then
+            echo "litellm: CLASSIFIER_MODEL is set but CLASSIFIER_API_BASE is empty" >&2
+            exit 1
+          fi
+          cat >> /tmp/litellm-config.yaml <<EOF
+
+        model_list:
+          - model_name: $$CLASSIFIER_MODEL
+            litellm_params:
+              model: openai/$$CLASSIFIER_MODEL
+              api_base: $$CLASSIFIER_API_BASE
+              api_key: os.environ/CLASSIFIER_API_KEY
+        EOF
+        fi
+        exec litellm --config /tmp/litellm-config.yaml --host 0.0.0.0 --port 4000
     environment:
-      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD}@127.0.0.1:5432/litellm
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
-      STRATA_SERVER_MORGOTH_KEY: ${STRATA_SERVER_MORGOTH_KEY}
+      DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD}@postgres:5432/litellm
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set in .env}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set in .env}
       STORE_MODEL_IN_DB: "True"
-      SERVER_ROOT_PATH: /litellm # served behind caddy at /litellm (API becomes /litellm/v1)
+      SERVER_ROOT_PATH: /litellm
+      CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-}
+      CLASSIFIER_API_BASE: ${CLASSIFIER_API_BASE:-}
+      CLASSIFIER_API_KEY: ${CLASSIFIER_API_KEY:-}
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/litellm/health/readiness', timeout=5)"
+      interval: 30s
+      start_period: 60s
+    restart: unless-stopped
+
+  hermes:
+    image: nousresearch/hermes-agent
+    container_name: hermes
+    networks: [backend]
+    ports:
+      - "127.0.0.1:9119:9119" # dashboard; caddy proxies /hermes/ to it
+    environment:
+      HERMES_DASHBOARD: "1"
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?set in .env}
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?set in .env}
+      LLM_BASE_URL: http://litellm:4000/litellm/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
+      EXA_API_KEY: ${EXA_API_KEY:-}
+    depends_on:
+      litellm:
+        condition: service_healthy
+    volumes:
+      - homelab-hermes-data:/opt/data
+      - ./hermes_wd:/workdirectory
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        hermes config set providers.litellm.name LiteLLM
+        hermes config set providers.litellm.base_url "$$LLM_BASE_URL"
+        hermes config set providers.litellm.api_key "$$LITELLM_MASTER_KEY"
+        hermes config set providers.litellm.discover_models true
+        hermes config set model.provider custom:litellm
+        hermes config set model.base_url "$$LLM_BASE_URL"
+        hermes config set model.api_key "$$LITELLM_MASTER_KEY"
+        hermes config set model.persist_switch_by_default true
+        if [ -n "$$LLM_MODEL_NAME" ]; then hermes config set model.default "$$LLM_MODEL_NAME"; fi
+        hermes config set terminal.cwd /workdirectory
+        if [ -n "$$EXA_API_KEY" ]; then hermes config set web.backend exa; fi
+        exec hermes gateway run
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          /opt/hermes/.venv/bin/python -c '
+          import urllib.request, urllib.error, sys
+          try:
+              urllib.request.urlopen("http://127.0.0.1:9119/", timeout=5)
+          except urllib.error.HTTPError:
+              sys.exit(0)
+          '
+      interval: 30s
+      start_period: 120s
+      retries: 5
     restart: unless-stopped
 
 volumes:
-  pgdata:
-  caddy_data:
+  homelab-pgdata:
+    name: homelab-pgdata
+  homelab-caddy-data:
+    name: homelab-caddy-data
+  homelab-hermes-data:
+    name: homelab-hermes-data

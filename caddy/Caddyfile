@@ -3,14 +3,14 @@
 	default_bind 127.0.0.1
 }
 
-# Login page + session cookie, served by auth/server.py (see /auth/login, /auth/logout)
+# Login page + session cookie, served by the homelab-auth container (see /auth/login, /auth/logout)
 (login) {
 	forward_auth 127.0.0.1:2024 {
 		uri /auth/verify
 	}
 }
 
-http://:2023 {
+http://:{$PUBLISH_PORT:2023} {
 	handle /auth/* {
 		reverse_proxy 127.0.0.1:2024
 	}
