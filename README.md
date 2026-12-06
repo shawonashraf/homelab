@@ -1,9 +1,7 @@
 # homelab
 
-A reverse proxy, login page, dashboard, OpenAI-compatible [LiteLLM](https://docs.litellm.ai)
-proxy, and agent gateway for a self-hosted LLM machine. Models and endpoints — local or cloud —
-are added at runtime in the LiteLLM UI; no particular model server is assumed. It can be
-published through a single port, e.g. with [Tailscale Funnel](https://tailscale.com/kb/1223/funnel).
+A local homelab LLM/VLM inference setup. It uses LiteLLM for model management, with the option to add api keys from any inference endpoints (local or cloud) and can be exposed to the internet via Tailscale Funnel (optional). This setup includes a reverse proxy via caddy which connects a dashboard with user login, LiteLLM and a Hermes agent gateway under the same base url. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.  
+
 
 ```
 internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
@@ -15,13 +13,13 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
                                                         └─ /strata/     strata's own chat UI (optional)
 ```
 
-caddy and homepage are host-networked (they need host-loopback reach for `/admin/`, `/strata/`
-and status widgets); everything else runs on a bridge network with loopback-only published ports.
-Nothing host-facing binds `0.0.0.0`.
+>[!NOTE]
+> caddy and homepage are host-networked (they need host-loopback reach for `/admin/`, `/strata/`
+> and status widgets); everything else runs on a bridge network with loopback-only published ports. `0.0.0.0` is not bound to any service.
 
 ## Services
 
-| Piece | Runs as | Port | Notes |
+| Service | Runs as | Port | Notes |
 | --- | --- | --- | --- |
 | [caddy](caddy/Caddyfile) | docker (host net) | 2023 | path routing, `forward_auth` to the login service |
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
@@ -33,19 +31,21 @@ Nothing host-facing binds `0.0.0.0`.
 
 The two Rust services have unit tests (`cargo test`).
 
-## Run it
+## Getting Started
 
-Prerequisites: docker with the compose plugin (Linux is the primary target; Docker Desktop needs
-its host networking feature, 4.34+, for caddy and homepage). Rust and systemd are needed only
+Prerequisites: docker with the compose plugin. Rust and systemd are needed only
 for the optional [strata extras](docs/strata.md).
 
-1. **Get the code**
+>[!IMPORTANT]
+> Docker host networking must be enabled.
+
+1. **Clone the repository**
 
    ```sh
    git clone https://github.com/shawonashraf/homelab.git && cd homelab
    ```
 
-2. **Configure** — `cp .env.example .env && chmod 600 .env`, then fill in every required value:
+2. **Configuration** — `cp .env.example .env && chmod 600 .env`, then fill in every required value:
 
    | Variable | What it is | Example value |
    | --- | --- | --- |
@@ -64,35 +64,28 @@ for the optional [strata extras](docs/strata.md).
 3. **Install** — `./install.sh`. It refuses empty required values, runs
    `docker compose up -d --build`, and never touches strata. Re-runnable.
 
-4. **Sign in** — open http://localhost:2023 and sign in with `WEB_USER` / `WEB_PASSWORD`.
-   To publish: `sudo tailscale funnel --bg 2023` (`PUBLISH_PORT` in `.env` changes caddy's port;
-   anything that terminates TLS and forwards to it works — cloudflared, nginx, caddy with a real
-   domain).
+4. **Sign in** — open http://localhost:2023 and sign in with `WEB_USER` / `WEB_PASSWORD`. If you would like to publish via tailscale funnels, set the `PUBLISH_PORT` value in your `.env` and then run: `sudo tailscale funnel --bg $PUBLISH_PORT`. Alternatively you can also mention the port number in `sudo tailscale funnel --bg port`.
 
 5. **Create your LiteLLM account** (one-time) — the proxy UI is locked until a database admin
    exists: briefly allow env login, sign in as `admin` with the master key, create your user,
    lock it again. Steps: [docs/litellm.md](docs/litellm.md#first-ui-login-one-time).
 
-6. **Add your first model** — in the LiteLLM UI (`/litellm/ui`), add your endpoint: a cloud
-   provider (e.g. OpenRouter: model `openrouter/<model>` + its key) or an OpenAI-compatible
-   server (provider `openai`, `api_base: http://<host>:<port>/v1`, key). Then verify:
+6. **Add your first model** — in the LiteLLM UI (`/litellm/ui`), add your endpoint, either cloud or local (lm studio, omlx, strata, llama.cpp etc.). To verify that the endpoint is working, run:
 
-   ```sh
+   ```bash
    . ./.env
    curl -s http://localhost:4000/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
-   curl -s http://localhost:4000/litellm/v1/chat/completions \
-     -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H 'Content-Type: application/json' \
-     -d '{"model":"<model from the UI>","messages":[{"role":"user","content":"hi"}]}'
    ```
 
-7. **Optional add-ons** — [Hermes agent gateway](docs/hermes.md) · [Claude Code with a local
+7. **Agents** — [Hermes agent gateway](docs/hermes.md) · [Claude Code with a local
    auto-mode classifier](docs/claude-code.md) · [strata control page](docs/strata.md).
 
-## Day-2 operations
+## Shutting down the services
 
-- After editing `.env`: `docker compose up -d`. After editing `litellm/config.yaml` or
-  `caddy/Caddyfile` (bind-mounted): `docker compose restart litellm caddy`.
-- Logs: `docker compose logs -f <service>`.
+- Run `docker compose down` inside the project directory.
+
+## Security Notes
+
 - Security posture: [docs/security.md](docs/security.md).
 
 ## Docs
@@ -107,8 +100,3 @@ for the optional [strata extras](docs/strata.md).
 | [docs/security.md](docs/security.md) | security notes |
 | [AI_INSTALL.md](AI_INSTALL.md) | agent-driven installation guide |
 | [CLAUDE.md](CLAUDE.md) | non-obvious decisions, for coding agents |
-
-## Development
-
-`cargo test` (both Rust services) and `docker compose config -q` (validate compose changes
-before `up`). Licensed [MIT](LICENSE).
