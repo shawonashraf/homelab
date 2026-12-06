@@ -1,9 +1,9 @@
 # homelab
 
-A single front door for a self-hosted LLM box. One reverse proxy, one login page, a dashboard, an
-OpenAI-compatible [LiteLLM](https://docs.litellm.ai) proxy, and an agent gateway — with any
-inference endpoint, local or cloud, wired in at runtime. Nothing in this repo assumes a particular
-model server. Built to be published through a single port, for example with
+A single front door for a self-hosted LLM box: one reverse proxy, one login page, a dashboard, an
+OpenAI-compatible [LiteLLM](https://docs.litellm.ai) proxy, and an agent gateway. Any inference
+endpoint — local or cloud — wires in at runtime through the LiteLLM UI; nothing here assumes a
+particular model server. Publish it through a single port, e.g. with
 [Tailscale Funnel](https://tailscale.com/kb/1223/funnel).
 
 ```
@@ -16,9 +16,9 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
                                                         └─ /strata/     strata's own chat UI (optional)
 ```
 
-caddy and homepage run with host networking so they can reach host-resident services (strata, the
-control page, status widgets); everything else runs on a bridge network with loopback-only
-published ports. Nothing host-facing binds `0.0.0.0`.
+caddy and homepage are host-networked (they need host-loopback reach for `/admin/`, `/strata/` and
+status widgets); everything else runs on a bridge network with loopback-only published ports.
+Nothing host-facing binds `0.0.0.0`.
 
 ## What's in the box
 
@@ -38,39 +38,36 @@ The two Rust services have unit tests (`cargo test`) and depend on nothing exoti
 
 - Docker with the compose plugin. Linux is the primary target; Docker Desktop needs its host
   networking feature (4.34+) for caddy and homepage.
-- Rust toolchain (`cargo`) — only for the optional strata control page (`install-strata.sh`).
-- Linux + systemd — only for the optional strata extras.
+- Rust (`cargo`) and Linux + systemd — only for the optional strata extras (`install-strata.sh`).
 
 ## Quick start
 
-Installing with a coding agent? Point it at [AI_INSTALL.md](AI_INSTALL.md); it contains the checks,
-the adaptations and the verification commands.
+Installing with a coding agent? Point it at [AI_INSTALL.md](AI_INSTALL.md).
 
 ```sh
 cp .env.example .env            # fill in every REQUIRED value; generators are noted inline
 ./install.sh                    # docker compose up -d --build
 ```
 
-Then open http://localhost:2023 and sign in with `WEB_USER` / `WEB_PASSWORD`.
-
-`install.sh` is re-runnable, refuses to start with empty required `.env` values, and never touches
-strata.
+Then open http://localhost:2023 and sign in with `WEB_USER` / `WEB_PASSWORD`. `install.sh` is
+re-runnable, refuses empty required `.env` values, and never touches strata. To publish:
+`sudo tailscale funnel --bg 2023` (`PUBLISH_PORT` in `.env` changes caddy's port; anything that
+terminates TLS and forwards to it works — cloudflared, nginx, caddy with a real domain).
 
 ## Adding models and endpoints
 
 LiteLLM is the API everyone should talk to, and the place endpoints get wired in. Open the UI at
-`/litellm/ui` (first login: see [LiteLLM UI accounts](#litellm-ui-accounts)) and add models — they
-are stored in the database, so there is no config file to edit and no restart involved. Examples:
+`/litellm/ui` (first login: see [LiteLLM UI accounts](#litellm-ui-accounts)) and add models —
+they are stored in the database, so there is no config file to edit and no restart. Cloud
+providers work as they are (OpenRouter: `openrouter/<model>` + its key; anything LiteLLM
+supports); for an OpenAI-compatible server use provider `openai` with
+`api_base: http://<host>:<port>/v1`. A host-resident server (including strata on this machine)
+must bind a **non-loopback** address for the litellm container to reach it — strata's own config,
+your call per machine; its `/strata/` chat UI works through caddy regardless.
 
-- **Cloud providers**: OpenRouter (`openrouter/<model>` + its API key), Anthropic, anything
-  LiteLLM supports — the UI walks you through it.
-- **Any OpenAI-compatible server**: provider `openai`, `api_base` `http://<host>:<port>/v1`, key.
-- **Strata on this machine**: add it like any other endpoint — but a host-resident server must bind
-  a **non-loopback** address for the litellm container to reach it (strata's own config, your call
-  per machine). Its chat UI at `/strata/` works through caddy regardless.
-
-API clients use base URL `https://<your host>/litellm/v1` (locally `http://localhost:4000/litellm/v1`),
-model name from the UI, key = `LITELLM_MASTER_KEY` or a virtual key made in the UI.
+API clients use base URL `https://<your host>/litellm/v1` (locally
+`http://localhost:4000/litellm/v1`), model name from the UI, key = `LITELLM_MASTER_KEY` or a
+virtual key:
 
 ```sh
 curl https://<your host>/litellm/v1/chat/completions -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
@@ -80,64 +77,68 @@ curl https://<your host>/litellm/v1/chat/completions -H "Authorization: Bearer $
 
 ## Hermes
 
-The agent gateway at `/hermes/` takes its models from the same LiteLLM (live discovery) and has its
-own login: `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` from `.env`. It is deliberately not
-behind the main login page so its API clients keep working. Pick the default model with `/model`
-inside the dashboard, or pin one with `LLM_MODEL_NAME`.
+The agent gateway at `/hermes/` takes its models from the same LiteLLM (live discovery) and has
+its own login: `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` from `.env`. It is
+deliberately not behind the main login page so its API clients keep working. Pick the default
+model with `/model` inside the dashboard, or pin one with `LLM_MODEL_NAME`.
+
+## Claude Code (optional)
+
+Claude Code can run against this stack with a local model as its auto-mode
+classifier (needs Claude Code v2.1.302+). Point it at LiteLLM:
+
+```sh
+# shell env or ~/.claude/settings.json "env":
+export ANTHROPIC_BASE_URL=http://localhost:4000/litellm
+export ANTHROPIC_AUTH_TOKEN="$LITELLM_MASTER_KEY"          # or a virtual key
+export ANTHROPIC_DEFAULT_SONNET_MODEL=<a model you added in the UI>
+export CLAUDE_CODE_AUTO_MODE_MODEL=<classifier model>      # = CLASSIFIER_MODEL from .env
+```
+
+Seed the classifier by setting `CLASSIFIER_MODEL`, `CLASSIFIER_API_BASE` and
+`CLASSIFIER_API_KEY` in `.env` (working oMLX values are in `.env.example`), then
+`docker compose up -d litellm`. Classifier requests then route through LiteLLM
+like any other request. If LiteLLM cannot serve `CLAUDE_CODE_AUTO_MODE_MODEL`,
+auto mode denies every checked action — verify with
+`claude --permission-mode auto --debug-file cc.log` and a `classifier_request_started`
+line naming your model. Don't add the classifier model in the LiteLLM UI as well;
+the env seed already serves it. On Linux, a host-resident classifier endpoint must
+bind non-loopback (see "Adding models and endpoints").
 
 ## Strata (optional)
 
 Strata is a separate, rolling-development inference server. This repo ships a unit file and a
-control page for machines that run it, but nothing about it is installed or started by default.
+control page for machines that run it; nothing about it is installed or started by default.
 
 ```sh
 ./install-strata.sh                    # builds homelab-admin, installs both user units; does NOT start strata
 systemctl --user start strata.service  # when you want the model server (weights load: minutes)
 ```
 
-- [systemd/strata.service](systemd/strata.service) assumes `~/Projects/strata` with a `.venv` and a
-  `strata-<model>.json` config; edit `ExecStart` to match your install.
-- The control page lives at `/admin/` (or directly on `http://localhost:2027`, user `admin`,
-  password `ADMIN_TOKEN`): Start / Restart / Stop buttons and a log tail. As an API:
-  `curl -u admin:$ADMIN_TOKEN http://127.0.0.1:2027/status` (also `/start` `/stop` `/restart`, `GET /logs`).
-- Without `loginctl enable-linger <user>`, the systemd user units stop when you log out.
-- On machines without strata the dashboard tiles and the two routes are inert — that is expected.
-
-## Publishing
-
-```sh
-sudo tailscale funnel --bg 2023
-```
-
-`PUBLISH_PORT` in `.env` changes caddy's port (default 2023). Anything that terminates TLS and
-forwards to it works (cloudflared, nginx, caddy with a real domain).
+- [systemd/strata.service](systemd/strata.service) assumes `~/Projects/strata` with a `.venv` and
+  a `strata-<model>.json` config; edit `ExecStart` to match your install.
+- Control page: `/admin/` (or `http://localhost:2027` directly, user `admin`, password
+  `ADMIN_TOKEN`): Start / Restart / Stop and a log tail; as an API
+  `curl -u admin:$ADMIN_TOKEN http://127.0.0.1:2027/status` (also `/start` `/stop` `/restart`,
+  `GET /logs`).
+- Without `loginctl enable-linger <user>`, the user units stop when you log out. On machines
+  without strata the tiles and routes are inert — expected.
 
 ## Configuration
 
-All secrets live in `.env` (gitignored); see [.env.example](.env.example) for the list. After
-editing `.env`:
-
-```sh
-docker compose up -d
-```
-
-After editing `litellm/config.yaml` or `caddy/Caddyfile` (bind-mounted, `up -d` won't notice):
-
-```sh
-docker compose restart litellm caddy
-```
-
-`LITELLM_SALT_KEY` must never change once set; it encrypts credentials stored in postgres.
+All secrets live in `.env` (gitignored); see [.env.example](.env.example). After editing `.env`:
+`docker compose up -d`. After editing `litellm/config.yaml` or `caddy/Caddyfile` (bind-mounted,
+`up -d` won't notice): `docker compose restart litellm caddy`. `LITELLM_SALT_KEY` must never
+change once set; it encrypts credentials stored in postgres.
 
 ## LiteLLM UI accounts
 
-`litellm/config.yaml` ships with `disable_env_credential_login: true`, which also blocks signing in
-with the master key. For the very first login, comment that line out, restart litellm, sign in to
-`/litellm/ui` as `admin` with the master key, create your own admin user, then put the line back and
-restart again **immediately**. While the env login is enabled, anyone holding the master key can
-sign in as a proxy admin with a shared static secret, so do not leave it on longer than that one
-session. From then on only database accounts can sign in. [AI_INSTALL.md](AI_INSTALL.md) step 7
-spells this out.
+`litellm/config.yaml` ships with `disable_env_credential_login: true`, which also blocks signing
+in with the master key, so nobody can reach the UI yet. Once, in one sitting: comment that line
+out, restart litellm, sign in to `/litellm/ui` as `admin` with the master key, create your own
+admin user, put the line back, and restart **immediately** — while env login is on, anyone
+holding the master key can sign in as a proxy admin. From then on only database accounts can
+sign in. [AI_INSTALL.md](AI_INSTALL.md) step 7 spells this out.
 
 ## Upgrading from morgoth
 
@@ -168,26 +169,18 @@ cd ~/Projects/homelab
 ./install-strata.sh    # only if you used the strata control page; replaces morgoth-admin.service
 ```
 
-The session cookie was renamed (`morgoth_session` → `homelab_session`), so every browser signs in
-once. Keep `morgoth_pgdata` until the new stack is verified; volumes are pinned by explicit name
-now, so future renames cannot orphan them.
+The session cookie was renamed (`morgoth_session` → `homelab_session`), so every browser signs
+in once. Keep `morgoth_pgdata` until the new stack is verified; volumes are pinned by explicit
+name now, so future renames cannot orphan them.
 
 ## Security notes
 
-- The login page has a one-second delay on failed attempts but no lockout. Use a long random password.
-- Sessions last 30 days (`AUTH_TTL_SECONDS`). Rotating `AUTH_SECRET` logs every browser out.
-- Every host-facing port binds loopback only; publish through your TLS terminator, never by rebinding services.
-- Services with their own authentication (LiteLLM, Hermes) are deliberately not behind the login page so their API clients keep working.
+- The login page has a one-second delay on failed attempts but no lockout — use a long random
+  password. Sessions last 30 days (`AUTH_TTL_SECONDS`); rotating `AUTH_SECRET` logs everyone out.
+- Every host-facing port binds loopback only; publish through your TLS terminator, never by
+  rebinding services. Services with their own auth (LiteLLM, Hermes) stay outside the login page.
 
 ## Development
 
-```sh
-cargo test                  # both Rust services
-docker compose config -q    # validate compose changes before up
-```
-
-See [CLAUDE.md](CLAUDE.md) for the non-obvious decisions.
-
-## License
-
-[MIT](LICENSE)
+`cargo test` (both Rust services) and `docker compose config -q` (validate compose changes
+before `up`). See [CLAUDE.md](CLAUDE.md) for the non-obvious decisions. Licensed [MIT](LICENSE).
