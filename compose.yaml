@@ -96,8 +96,63 @@ services:
       start_period: 60s
     restart: unless-stopped
 
+  hermes:
+    image: nousresearch/hermes-agent
+    container_name: hermes
+    networks: [backend]
+    ports:
+      - "127.0.0.1:9119:9119" # dashboard; caddy proxies /hermes/ to it
+    environment:
+      HERMES_DASHBOARD: "1"
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?set in .env}
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?set in .env}
+      LLM_BASE_URL: http://litellm:4000/litellm/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
+      EXA_API_KEY: ${EXA_API_KEY:-}
+    depends_on:
+      litellm:
+        condition: service_healthy
+    volumes:
+      - homelab-hermes-data:/opt/data
+      - ./hermes_wd:/workdirectory
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        hermes config set providers.litellm.name LiteLLM
+        hermes config set providers.litellm.base_url "$$LLM_BASE_URL"
+        hermes config set providers.litellm.api_key "$$LITELLM_MASTER_KEY"
+        hermes config set providers.litellm.discover_models true
+        hermes config set model.provider custom:litellm
+        hermes config set model.base_url "$$LLM_BASE_URL"
+        hermes config set model.api_key "$$LITELLM_MASTER_KEY"
+        hermes config set model.persist_switch_by_default true
+        if [ -n "$$LLM_MODEL_NAME" ]; then hermes config set model.default "$$LLM_MODEL_NAME"; fi
+        hermes config set terminal.cwd /workdirectory
+        if [ -n "$$EXA_API_KEY" ]; then hermes config set web.backend exa; fi
+        exec hermes gateway run
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          /opt/hermes/.venv/bin/python -c '
+          import urllib.request, urllib.error, sys
+          try:
+              urllib.request.urlopen("http://127.0.0.1:9119/", timeout=5)
+          except urllib.error.HTTPError:
+              sys.exit(0)
+          '
+      interval: 30s
+      start_period: 120s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   homelab-pgdata:
     name: homelab-pgdata
   homelab-caddy-data:
     name: homelab-caddy-data
+  homelab-hermes-data:
+    name: homelab-hermes-data
