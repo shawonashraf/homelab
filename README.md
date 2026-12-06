@@ -2,8 +2,7 @@
 
 A local homelab LLM/VLM inference setup. It uses LiteLLM for model management, with the option to add api keys from any inference endpoints (local or cloud) and can be exposed to the internet via Tailscale Funnel (optional). This setup includes a reverse proxy via caddy which connects a dashboard with user login, LiteLLM and a Hermes agent gateway under the same base url. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.  
 
-
-```
+```text
 internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
                                                         ├─ /            homepage      (login page)
                                                         ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
@@ -24,7 +23,7 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [caddy](caddy/Caddyfile) | docker (host net) | 2023 | path routing, `forward_auth` to the login service |
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
 | [homepage](homepage/) | docker (host net) | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
-| [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI-compatible proxy, virtual keys, logs, spend; **models live in its database** |
+| [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
 | hermes | docker | 9119 (loopback) | Hermes Agent gateway; takes its models from LiteLLM; its own login |
 | strata *(optional)* | systemd user unit | 2026 | your inference server; installed and started only if you choose |
 | [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
@@ -64,7 +63,7 @@ for the optional [strata extras](docs/strata.md).
 3. **Install** — `./install.sh`. It refuses empty required values, runs
    `docker compose up -d --build`, and never touches strata. Re-runnable.
 
-4. **Sign in** — open http://localhost:2023 and sign in with `WEB_USER` / `WEB_PASSWORD`. If you would like to publish via tailscale funnels, set the `PUBLISH_PORT` value in your `.env` and then run: `sudo tailscale funnel --bg $PUBLISH_PORT`. Alternatively you can also mention the port number in `sudo tailscale funnel --bg port`.
+4. **Sign in** — open `http://localhost:2023` and sign in with `WEB_USER` / `WEB_PASSWORD`. If you would like to publish via tailscale funnels, set the `PUBLISH_PORT` value in your `.env` and then run: `sudo tailscale funnel --bg $PUBLISH_PORT`. Alternatively you can also mention the port number in `sudo tailscale funnel --bg port`.
 
 5. **Create your LiteLLM account** (one-time) — the proxy UI is locked until a database admin
    exists: briefly allow env login, sign in as `admin` with the master key, create your user,

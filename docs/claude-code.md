@@ -1,7 +1,9 @@
 # Claude Code
 
-Claude Code can run against this stack with a local model as its auto-mode
-classifier (needs Claude Code v2.1.302+). Point it at LiteLLM:
+Claude Code can run against this stack: LiteLLM serves the Anthropic Messages API at
+`/litellm/v1/messages` (streaming and tool use included — see [litellm.md](litellm.md)), so any
+model you add in the LiteLLM UI can be Claude Code's main model, and a local model can also be
+its auto-mode classifier (needs Claude Code v2.1.302+). Point it at LiteLLM:
 
 ```sh
 # shell env or ~/.claude/settings.json "env":
