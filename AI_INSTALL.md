@@ -87,7 +87,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9119/    # 302 (hermes
 curl -s -H 'Content-Type: application/json' \
   -d '{"provider":"basic","username":"'$HERMES_DASHBOARD_BASIC_AUTH_USERNAME'","password":"'$HERMES_DASHBOARD_BASIC_AUTH_PASSWORD'","next":"/"}' \
   http://127.0.0.1:9119/auth/password-login     # {"ok":true,"next":"/"}
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2023/strata/    # 502 — expected unless the strata extras were installed
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2023/strata/    # 302 (login gate fires first); behind the login it is 502 unless strata is running
 ```
 
 On Docker Desktop without host networking, run the `:2023` curls through `docker exec caddy wget -S -qO /dev/null <url>`
