@@ -1,10 +1,9 @@
 # homelab
 
-A single front door for a self-hosted LLM box: one reverse proxy, one login page, a dashboard, an
-OpenAI-compatible [LiteLLM](https://docs.litellm.ai) proxy, and an agent gateway. Any inference
-endpoint — local or cloud — wires in at runtime through the LiteLLM UI; nothing here assumes a
-particular model server. Publish it through a single port, e.g. with
-[Tailscale Funnel](https://tailscale.com/kb/1223/funnel).
+A reverse proxy, login page, dashboard, OpenAI-compatible [LiteLLM](https://docs.litellm.ai)
+proxy, and agent gateway for a self-hosted LLM machine. Models and endpoints — local or cloud —
+are added at runtime in the LiteLLM UI; no particular model server is assumed. It can be
+published through a single port, e.g. with [Tailscale Funnel](https://tailscale.com/kb/1223/funnel).
 
 ```
 internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
@@ -20,7 +19,7 @@ caddy and homepage are host-networked (they need host-loopback reach for `/admin
 status widgets); everything else runs on a bridge network with loopback-only published ports.
 Nothing host-facing binds `0.0.0.0`.
 
-## What's in the box
+## Services
 
 | Piece | Runs as | Port | Notes |
 | --- | --- | --- | --- |
@@ -32,7 +31,7 @@ Nothing host-facing binds `0.0.0.0`.
 | strata *(optional)* | systemd user unit | 2026 | your inference server; installed and started only if you choose |
 | [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
 
-The two Rust services have unit tests (`cargo test`) and depend on nothing exotic.
+The two Rust services have unit tests (`cargo test`).
 
 ## Requirements
 
@@ -56,14 +55,13 @@ terminates TLS and forwards to it works — cloudflared, nginx, caddy with a rea
 
 ## Adding models and endpoints
 
-LiteLLM is the API everyone should talk to, and the place endpoints get wired in. Open the UI at
-`/litellm/ui` (first login: see [LiteLLM UI accounts](#litellm-ui-accounts)) and add models —
-they are stored in the database, so there is no config file to edit and no restart. Cloud
-providers work as they are (OpenRouter: `openrouter/<model>` + its key; anything LiteLLM
-supports); for an OpenAI-compatible server use provider `openai` with
+Models and endpoints are managed in the LiteLLM UI at `/litellm/ui` (first login: see
+[LiteLLM UI accounts](#litellm-ui-accounts)) and stored in the database — no config file to
+edit, no restart. Cloud providers: OpenRouter (`openrouter/<model>` + its key) or anything
+LiteLLM supports; for an OpenAI-compatible server, provider `openai` with
 `api_base: http://<host>:<port>/v1`. A host-resident server (including strata on this machine)
-must bind a **non-loopback** address for the litellm container to reach it — strata's own config,
-your call per machine; its `/strata/` chat UI works through caddy regardless.
+must bind a **non-loopback** address for the litellm container to reach it (strata's own
+config, set per machine); its `/strata/` chat UI works through caddy regardless.
 
 API clients use base URL `https://<your host>/litellm/v1` (locally
 `http://localhost:4000/litellm/v1`), model name from the UI, key = `LITELLM_MASTER_KEY` or a
@@ -134,11 +132,11 @@ change once set; it encrypts credentials stored in postgres.
 ## LiteLLM UI accounts
 
 `litellm/config.yaml` ships with `disable_env_credential_login: true`, which also blocks signing
-in with the master key, so nobody can reach the UI yet. Once, in one sitting: comment that line
-out, restart litellm, sign in to `/litellm/ui` as `admin` with the master key, create your own
-admin user, put the line back, and restart **immediately** — while env login is on, anyone
-holding the master key can sign in as a proxy admin. From then on only database accounts can
-sign in. [AI_INSTALL.md](AI_INSTALL.md) step 7 spells this out.
+in with the master key, so nobody can reach the UI yet. Do it once, in a single pass: comment
+that line out, restart litellm, sign in to `/litellm/ui` as `admin` with the master key, create
+your own admin user, put the line back, and restart **immediately** — while env login is on,
+anyone holding the master key can sign in as a proxy admin. From then on only database accounts
+can sign in. [AI_INSTALL.md](AI_INSTALL.md) step 7 spells this out.
 
 ## Upgrading from morgoth
 
