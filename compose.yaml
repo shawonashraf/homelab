@@ -76,13 +76,40 @@ services:
     networks: [backend]
     ports:
       - "127.0.0.1:4000:4000"
-    command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    # The image's ENTRYPOINT (docker/prod_entrypoint.sh) just execs `litellm "$@"`
+    # (its ddtrace and admin-agent branches are inert here), so we override it to
+    # run the config wrapper and exec litellm ourselves.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        cp /app/config.yaml /tmp/litellm-config.yaml
+        if [ -n "$$CLASSIFIER_MODEL" ]; then
+          if [ -z "$$CLASSIFIER_API_BASE" ]; then
+            echo "litellm: CLASSIFIER_MODEL is set but CLASSIFIER_API_BASE is empty" >&2
+            exit 1
+          fi
+          cat >> /tmp/litellm-config.yaml <<EOF
+
+        model_list:
+          - model_name: $$CLASSIFIER_MODEL
+            litellm_params:
+              model: openai/$$CLASSIFIER_MODEL
+              api_base: $$CLASSIFIER_API_BASE
+              api_key: os.environ/CLASSIFIER_API_KEY
+        EOF
+        fi
+        exec litellm --config /tmp/litellm-config.yaml --host 0.0.0.0 --port 4000
     environment:
       DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD}@postgres:5432/litellm
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set in .env}
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set in .env}
       STORE_MODEL_IN_DB: "True"
       SERVER_ROOT_PATH: /litellm
+      CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-}
+      CLASSIFIER_API_BASE: ${CLASSIFIER_API_BASE:-}
+      CLASSIFIER_API_KEY: ${CLASSIFIER_API_KEY:-}
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     depends_on:
