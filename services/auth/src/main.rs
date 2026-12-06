@@ -262,12 +262,39 @@ fn build_router(cfg: Config) -> Router {
         .with_state(cfg)
 }
 
+/// Required config values that are missing or empty. An empty `WEB_PASSWORD`
+/// would let empty form values authenticate; an empty `AUTH_SECRET` would make
+/// session tokens forgeable — refuse to start on either.
+fn missing_config(user: &str, password: &str, secret: &str) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if user.is_empty() {
+        out.push("WEB_USER");
+    }
+    if password.is_empty() {
+        out.push("WEB_PASSWORD");
+    }
+    if secret.is_empty() {
+        out.push("AUTH_SECRET");
+    }
+    out
+}
+
 #[tokio::main]
 async fn main() {
+    let user = env::var("WEB_USER").unwrap_or_default();
+    let password = env::var("WEB_PASSWORD").unwrap_or_default();
+    let secret = env::var("AUTH_SECRET").unwrap_or_default();
+    let missing = missing_config(&user, &password, &secret);
+    if !missing.is_empty() {
+        panic!(
+            "refusing to start: required env missing or empty: {}",
+            missing.join(", ")
+        );
+    }
     let cfg = Config {
-        user: env::var("WEB_USER").expect("WEB_USER must be set"),
-        password: env::var("WEB_PASSWORD").expect("WEB_PASSWORD must be set"),
-        secret: env::var("AUTH_SECRET").expect("AUTH_SECRET must be set"),
+        user,
+        password,
+        secret,
         ttl: env::var("AUTH_TTL_SECONDS")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -290,6 +317,18 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_config_lists_empty_required_values() {
+        assert!(missing_config("u", "p", "s").is_empty());
+        assert_eq!(missing_config("", "p", "s"), ["WEB_USER"]);
+        assert_eq!(missing_config("u", "", "s"), ["WEB_PASSWORD"]);
+        assert_eq!(missing_config("u", "p", ""), ["AUTH_SECRET"]);
+        assert_eq!(
+            missing_config("", "", ""),
+            ["WEB_USER", "WEB_PASSWORD", "AUTH_SECRET"]
+        );
+    }
 
     fn cfg() -> Config {
         Config {

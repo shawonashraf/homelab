@@ -14,7 +14,7 @@ services:
     container_name: caddy
     network_mode: host # binds 127.0.0.1:${PUBLISH_PORT:-2023}; tailscale funnel fronts it
     environment:
-      ADMIN_TOKEN: ${ADMIN_TOKEN}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set in .env}
       PUBLISH_PORT: ${PUBLISH_PORT:-2023}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -31,9 +31,9 @@ services:
     ports:
       - "127.0.0.1:2024:2024" # only caddy talks to it
     environment:
-      WEB_USER: ${WEB_USER}
-      WEB_PASSWORD: ${WEB_PASSWORD}
-      AUTH_SECRET: ${AUTH_SECRET}
+      WEB_USER: ${WEB_USER:?set in .env}
+      WEB_PASSWORD: ${WEB_PASSWORD:?set in .env}
+      AUTH_SECRET: ${AUTH_SECRET:?set in .env}
       AUTH_TTL_SECONDS: ${AUTH_TTL_SECONDS:-}
     restart: unless-stopped
 
@@ -60,7 +60,7 @@ services:
     networks: [backend]
     environment:
       POSTGRES_USER: litellm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       POSTGRES_DB: litellm
     volumes:
       - homelab-pgdata:/var/lib/postgresql/data
@@ -79,8 +79,8 @@ services:
     command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
     environment:
       DATABASE_URL: postgresql://litellm:${POSTGRES_PASSWORD}@postgres:5432/litellm
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set in .env}
+      LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?set in .env}
       STORE_MODEL_IN_DB: "True"
       SERVER_ROOT_PATH: /litellm
     volumes:

@@ -14,12 +14,24 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-missing=$(awk -F= '
-  /^(WEB_USER|WEB_PASSWORD|AUTH_SECRET|ADMIN_TOKEN|LITELLM_MASTER_KEY|LITELLM_SALT_KEY|POSTGRES_PASSWORD|HERMES_DASHBOARD_BASIC_AUTH_USERNAME|HERMES_DASHBOARD_BASIC_AUTH_PASSWORD|HOMEPAGE_ALLOWED_HOSTS)=/ {
-    v = $0; sub(/^[^=]*=/, "", v); gsub(/^[ \t]+|[ \t]+$/, "", v);
-    if (v == "") print $1
-  }' .env)
-[ -z "$missing" ] || { echo "error: these .env values are empty:" >&2; echo "$missing" >&2; exit 1; }
+# A required value counts as missing when its line is absent, empty after
+# stripping CR (CRLF files) or surrounding quotes — all three let a half-configured
+# stack through a naive check.
+missing=""
+for v in WEB_USER WEB_PASSWORD AUTH_SECRET ADMIN_TOKEN LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS; do
+  raw=$(grep -m1 "^${v}=" .env 2>/dev/null | tr -d '\r')
+  val=${raw#*=}
+  case "$val" in
+    '"'*'"') val=${val#\"}; val=${val%\"} ;;
+    "'"*"'") val=${val#\'}; val=${val%\'} ;;
+  esac
+  [ -n "$val" ] || missing="$missing $v"
+done
+[ -z "$missing" ] || {
+  echo "error: these .env values are missing or empty:" >&2
+  for m in $missing; do echo "  $m" >&2; done
+  exit 1
+}
 
 mkdir -p hermes_wd
 docker compose up -d --build

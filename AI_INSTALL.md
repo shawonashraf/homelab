@@ -55,11 +55,8 @@ cp .env.example .env && chmod 600 .env
 Fill every REQUIRED variable. Generate secrets with `openssl rand -hex 32` and passwords with `openssl rand -hex 16`.
 Set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname from step 1 (or leave `*` if unknown yet). The
 `HERMES_DASHBOARD_BASIC_AUTH_*` values are the hermes dashboard login — the dashboard refuses to start without them.
-`install.sh` refuses empty required values; verify yourself with:
-
-```sh
-grep -E '^[A-Z_]+=$' .env   # must print nothing
-```
+`install.sh` refuses to start when any required value is missing or empty: a deleted line, a CRLF-truncated value, and
+`VAR=""` all count as empty, so there is nothing to double-check by hand.
 
 ## 5. Install
 
