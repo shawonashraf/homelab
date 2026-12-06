@@ -1,0 +1,14 @@
+[package]
+name = "homelab-auth"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Login page + forward-auth backend for caddy (stateless HMAC session cookie)"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
+hmac = "0.12"
+sha2 = "0.10"
+subtle = "2"
+form_urlencoded = "1"
