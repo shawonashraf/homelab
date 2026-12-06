@@ -53,7 +53,8 @@ cp .env.example .env && chmod 600 .env
 ```
 
 Fill every REQUIRED variable. Generate secrets with `openssl rand -hex 32` and passwords with `openssl rand -hex 16`.
-Set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname from step 1 (or leave `*` if unknown yet). The
+Keep `HOMEPAGE_ALLOWED_HOSTS` at its local-only default, or set it to the public hostname from step 1 (entries are
+exact `host:port` matches; if `PUBLISH_PORT` changed, use that port). The
 `HERMES_DASHBOARD_BASIC_AUTH_*` values are the hermes dashboard login — the dashboard refuses to start without them.
 `install.sh` refuses to start when any required value is missing or empty: a deleted line, a CRLF-truncated value, and
 `VAR=""` all count as empty, so there is nothing to double-check by hand.
@@ -134,7 +135,8 @@ curl -s http://127.0.0.1:4000/litellm/v1/models -H "Authorization: Bearer $LITEL
 - Tailscale Funnel: the operator runs `sudo tailscale funnel --bg 2023`, then `tailscale funnel status` must show
   `/ proxy http://127.0.0.1:2023`. Verify from outside the machine if possible:
   `curl -s -o /dev/null -w '%{http_code}\n' https://<host>/` → `302`.
-- If you left `HOMEPAGE_ALLOWED_HOSTS=*`, set it to the public host, then `docker compose up -d homepage`.
+- When publishing, set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname (keep the local entries), then
+  `docker compose up -d homepage`.
 
 ## 11. Hand-off
 

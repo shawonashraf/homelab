@@ -56,7 +56,7 @@ for the optional [strata extras](docs/strata.md).
    | `LITELLM_SALT_KEY` | encrypts keys stored in LiteLLM's DB — never change after first start | `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | LiteLLM's database | `openssl rand -hex 16` |
    | `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` | hermes dashboard login | any username / `openssl rand -hex 16` |
-   | `HOMEPAGE_ALLOWED_HOSTS` | dashboard host check | `*` or your public hostname |
+   | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023` for local-only; add your public hostname when publishing |
 
    Optional values (publishing port, session TTL, hermes model pinning, the Claude Code
    classifier, the strata key) are commented in `.env.example`.
