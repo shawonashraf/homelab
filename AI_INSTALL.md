@@ -106,9 +106,9 @@ operator's own account exists. Do not leave step 2 for later.
 
 ## 8. Models
 
-The database starts empty. The operator adds endpoints and models in the LiteLLM UI (README "Adding models and
-endpoints"). If they hand you an endpoint to wire up, add it in the UI or through the LiteLLM API with the master key,
-then verify:
+The database starts empty. The operator adds endpoints and models in the LiteLLM UI (see
+[docs/litellm.md](docs/litellm.md)). If they hand you an endpoint to wire up, add it in the UI or through the LiteLLM
+API with the master key, then verify:
 
 ```sh
 curl -s http://127.0.0.1:4000/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"

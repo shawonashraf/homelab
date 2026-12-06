@@ -38,7 +38,7 @@ docker compose up -d --build
 
 echo
 echo "homelab   http://localhost:2023        (or your PUBLISH_PORT; sign in with WEB_USER/WEB_PASSWORD)"
-echo "litellm   http://localhost:2023/litellm/ui   (first login: see README 'LiteLLM UI accounts')"
+echo "litellm   http://localhost:2023/litellm/ui   (first login: see docs/litellm.md)"
 echo "hermes    http://localhost:2023/hermes/      (login: HERMES_DASHBOARD_BASIC_AUTH_* from .env)"
 echo
 echo "Models and endpoints are added in the LiteLLM UI — nothing is hardcoded here."
