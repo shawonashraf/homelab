@@ -143,6 +143,10 @@ services:
     volumes:
       - homelab-hermes-data:/opt/data
       - ./hermes_wd:/workdirectory
+      - homelab-brv-cli:/opt/data/.brv-cli:ro
+      - ./data/byterover/tree:/opt/data/byterover
+      - ./data/byterover/data:/opt/data/home/.local/share/brv
+      - ./data/byterover/config:/opt/data/home/.config/brv
     command:
       - sh
       - -c
@@ -156,9 +160,43 @@ services:
         hermes config set model.base_url "$$LLM_BASE_URL"
         hermes config set model.api_key "$$LITELLM_MASTER_KEY"
         hermes config set model.persist_switch_by_default true
-        if [ -n "$$LLM_MODEL_NAME" ]; then hermes config set model.default "$$LLM_MODEL_NAME"; fi
+        MODEL="$$LLM_MODEL_NAME"
+        if [ -z "$$MODEL" ]; then
+          MODEL="$$(/opt/hermes/.venv/bin/python - "$$LLM_BASE_URL" "$$LITELLM_MASTER_KEY" <<'PY'
+        import json, sys, urllib.request
+        from hermes_cli.config import load_config
+
+        base_url, api_key = sys.argv[1].rstrip("/"), sys.argv[2]
+        cfg = load_config()
+        model_cfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+        current = str(model_cfg.get("default") or "").strip()
+
+        models = []
+        try:
+            req = urllib.request.Request(
+                f"{base_url}/models",
+                headers={"Authorization": f"Bearer {api_key}"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode())
+                models = [m["id"] for m in data.get("data", []) if isinstance(m, dict) and m.get("id")]
+        except Exception:
+            pass
+
+        if current and (not models or current in models):
+            print(current)
+        elif models:
+            match = next((m for m in models if current and m.endswith("/" + current)), None)
+            print(match or models[0])
+        PY
+        )"
+        fi
+        if [ -n "$$MODEL" ]; then
+          hermes config set model.default "$$MODEL"
+        fi
         hermes config set terminal.cwd /workdirectory
         if [ -n "$$EXA_API_KEY" ]; then hermes config set web.backend exa; fi
+        hermes config set memory.provider byterover
         exec hermes gateway run
     healthcheck:
       test:
