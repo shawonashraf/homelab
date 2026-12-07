@@ -26,13 +26,12 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
 | [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
-| hermes | docker | 9119 (loopback) | Hermes Agent gateway; takes its models from LiteLLM; its own login; memory via ByteRover |
-| hermes-webui | docker | — (via caddy `/webui/`) | [Hermes WebUI](docs/hermes-webui.md) browser chat; drives the hermes gateway; dashboard password |
+| hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via ByteRover |
+| hermes-webui | docker | — (via caddy `/webui/`) | [Hermes WebUI](docs/hermes-webui.md) browser chat |
 | byterover | docker (shares hermes netns) | — | ByteRover memory daemon for hermes; follows hermes's model through LiteLLM |
-| strata *(optional)* | systemd user unit | 2026 | your inference server; installed and started only if you choose |
+| strata *(optional)* | systemd user unit | 2026 | [Strata](https://github.com/Niko1221/Strata) based inference server |
 | [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
 
-The two Rust services have unit tests (`cargo test`).
 
 ## Getting Started
 
@@ -45,12 +44,12 @@ for the optional [strata extras](docs/strata.md).
    git clone https://github.com/shawonashraf/homelab.git && cd homelab
    ```
 
-2. **Configuration** — run `./setup-env.sh`. It generates a filled-in `.env` (permissions 600):
-   every secret and password is random, the login usernames default to `admin`, and all optional
-   values (strata key, model pins, classifier, publish port) stay commented out. Then
-   `./install.sh` runs as-is. The script refuses to overwrite an existing `.env`.
+2. **Configuration** — You'll need to populate the `.env` file first. In case you would like to begin with a set of auto generarted values, run `setup-env.sh`.
 
-   To configure by hand instead: `cp .env.example .env && chmod 600 .env`, then fill in every required value:
+
+>[!NOTE]
+> You can also manually create the `.env` file and then fill in the values below.
+
 
    | Variable | What it is | Example value |
    | --- | --- | --- |
@@ -66,8 +65,12 @@ for the optional [strata extras](docs/strata.md).
    Optional values (publishing port, session TTL, hermes model pinning, the Claude Code
    classifier, the strata key) are commented in `.env.example`.
 
-3. **Install** — `./install.sh`. It refuses empty required values, runs
-   `docker compose up -d --build`, and never touches strata. Re-runnable.
+3. **Install** — Afterwards, run `./install.sh` to set up the core services.
+
+>[!NOTE]
+> Although the repository provides a configuration for Strata, it's optional and you may choose to use any LLM inference provider via LiteLLM. `install.sh` does not install anything related to Strata by default. 
+
+
 
 4. **Sign in** — open `http://localhost:2023` and sign in with `WEB_USER` / `WEB_PASSWORD`. If you would like to publish via tailscale funnels, set the `PUBLISH_PORT` value in your `.env` and then run: `sudo tailscale funnel --bg $PUBLISH_PORT`. Alternatively you can also mention the port number in `sudo tailscale funnel --bg port`.
 
@@ -79,15 +82,15 @@ for the optional [strata extras](docs/strata.md).
 
    ```bash
    . ./.env
-   curl -s http://localhost:4000/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
+   curl -s http://localhost:2023/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
    ```
 
-7. **Agents** — [Hermes agent gateway](docs/hermes.md) · [Claude Code with a local
-   auto-mode classifier](docs/claude-code.md) · [strata control page](docs/strata.md).
+## Using Agents
+The setup includes a Hermes agent gateway by default and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
 
 ## Shutting down the services
 
-- Run `docker compose down` inside the project directory.
+- Run `docker compose down` inside the project directory. If you're using docker desktop, you can also stop the containers from there. 
 
 ## Security Notes
 
