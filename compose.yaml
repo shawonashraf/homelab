@@ -1,7 +1,9 @@
-# Homelab front door. caddy and homepage are host-networked because they need
-# host-loopback reach (the /admin/ and /strata/ routes, status widgets); everything
-# else is on the bridge network and publishes loopback-only ports for caddy.
-# Nothing host-facing binds 0.0.0.0.
+# Homelab front door. Every service runs on the backend bridge and talks by
+# service DNS names; caddy and homepage publish loopback-only ports (caddy is
+# the door — tailscale funnel fronts it). Host-process routes (/admin/,
+# /strata/, the strata widget) go through host.docker.internal: native on
+# Docker Desktop; a Linux host needs extra_hosts host-gateway and those
+# services bound beyond loopback. Nothing host-facing binds 0.0.0.0.
 name: homelab
 
 networks:
@@ -12,10 +14,11 @@ services:
   caddy:
     image: caddy:2-alpine
     container_name: caddy
-    network_mode: host # binds 127.0.0.1:${PUBLISH_PORT:-2023}; tailscale funnel fronts it
+    networks: [backend]
+    ports:
+      - "127.0.0.1:${PUBLISH_PORT:-2023}:2023" # loopback-only; tailscale funnel fronts it
     environment:
       ADMIN_TOKEN: ${ADMIN_TOKEN:?set in .env}
-      PUBLISH_PORT: ${PUBLISH_PORT:-2023}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - homelab-caddy-data:/data
@@ -40,9 +43,13 @@ services:
   homepage:
     image: ghcr.io/gethomepage/homepage:latest
     container_name: homepage
-    network_mode: host # :3000; widgets poll host-loopback services directly
+    networks: [backend] # widgets poll litellm/hermes by service name; strata via host.docker.internal
+    ports:
+      - "127.0.0.1:3000:3000" # loopback-only; caddy also proxies / to it
     environment:
-      HOSTNAME: 127.0.0.1
+      # No HOSTNAME pin: Next.js would bind the container loopback and the
+      # published port could not be reached. The loopback-only publish is the
+      # boundary now, not the bind address.
       PUID: 1000
       PGID: 1000
       HOMEPAGE_ALLOWED_HOSTS: ${HOMEPAGE_ALLOWED_HOSTS}
