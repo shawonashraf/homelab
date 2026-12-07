@@ -7,3 +7,4 @@ homepage/kubernetes.yaml
 homepage/proxmox.yaml
 target/
 hermes_wd/
+data/
