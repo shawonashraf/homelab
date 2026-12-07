@@ -27,7 +27,9 @@ same password as the hermes dashboard at `/hermes/`. It is **not** behind the ho
 The WebUI container has no hermes config, so its startup command resolves the default model the
 same way the `hermes` service does: the `LLM_MODEL_NAME` pin if set, otherwise the first model
 LiteLLM exposes. Without this, gateway runs would request the literal model name `default` and
-LiteLLM would reject them. To change the model, set `LLM_MODEL_NAME` in `.env` and recreate
+LiteLLM would reject them. On a fresh install where LiteLLM had no models yet when the WebUI
+container first started, the resolver finds nothing and every turn 400s — recreate the WebUI
+container after adding the first model. To change the model, set `LLM_MODEL_NAME` in `.env` and recreate
 (`docker compose up -d hermes-webui`); the in-UI model picker lists no models because model
 auto-detection needs an agent-source mount we deliberately do not have.
 
@@ -38,8 +40,8 @@ docker compose pull hermes-webui && docker compose up -d hermes-webui
 ```
 
 State survives on the pinned `homelab-hermeswebui-data` volume. After an agent-image upgrade,
-re-check that the gateway still accepts the master key (see the probe in `docs/superpowers`
-history or simply send a chat turn).
+re-check that the gateway still accepts the master key (the probe in
+`docs/superpowers/plans/2026-12-07-hermes-webui.md`, Task 1 Step 4, or simply send a chat turn).
 
 ## Gateway-mode limitations
 

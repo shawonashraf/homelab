@@ -163,7 +163,9 @@ services:
       LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
       EXA_API_KEY: ${EXA_API_KEY:-}
       # Gateway API server for hermes-webui (backend network only; no published
-      # port). The listener only binds when API_SERVER_KEY is >= 16 chars.
+      # port). Operational routes are key-gated; the health endpoints answer
+      # without a key. A stale API_SERVER_KEY inside the hermes data volume's
+      # .env overrides this one — see docs/hermes-webui.md ops notes.
       API_SERVER_ENABLED: "true"
       API_SERVER_HOST: 0.0.0.0
       API_SERVER_KEY: ${LITELLM_MASTER_KEY}
