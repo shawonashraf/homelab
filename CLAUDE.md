@@ -45,7 +45,17 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 - Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
   `docker compose restart <svc>`; `up -d` won't notice.
 - Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,
-  `homelab-hermes-data`) so a project or directory rename can never orphan data. Keep the pins.
+  `homelab-hermes-data`, `homelab-brv-cli`) so a project or directory rename can never orphan
+  data. Keep the pins.
+- ByteRover memory runs as the `byterover` service sharing hermes's network and PID
+  namespaces (the brv CLI finds its daemon on loopback via a PID liveness check). Its
+  data is the gitignored host bind `./data/byterover/`, mounted at identical paths in
+  both containers; the CLI is shared through the pinned `homelab-brv-cli` volume.
+  `byterover/model-sync.mjs` keeps byterover's model equal to hermes's persisted
+  `model.default` (read from the hermes-data volume, validated against LiteLLM, first
+  exposed model as fallback) every 30 s; `BYTEROVER_MODEL` pins it. Hermes's startup
+  command resolves `model.default` against LiteLLM the same way. Do not give byterover
+  an independent model choice.
 
 ## Working here
 
