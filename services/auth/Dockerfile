@@ -13,9 +13,11 @@ WORKDIR /build
 COPY Cargo.toml Cargo.lock ./
 COPY services/auth/Cargo.toml services/auth/Cargo.toml
 COPY services/admin/Cargo.toml services/admin/Cargo.toml
-RUN mkdir -p services/auth/src services/admin/src \
+COPY services/snapshot/Cargo.toml services/snapshot/Cargo.toml
+RUN mkdir -p services/auth/src services/admin/src services/snapshot/src \
     && echo 'fn main() {}' > services/auth/src/main.rs \
     && echo 'fn main() {}' > services/admin/src/main.rs \
+    && echo 'fn main() {}' > services/snapshot/src/main.rs \
     && cargo build --release -p homelab-auth
 
 # Real sources; the touch forces homelab-auth to rebuild against the cached deps.
