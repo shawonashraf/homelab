@@ -4,9 +4,13 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 
 ## Facts that are not obvious from the files
 
-- Network layout: caddy and homepage run `network_mode: host` (they need host-loopback reach: the
-  `/admin/` and `/strata/` routes, status widgets). auth, litellm, postgres and hermes are on the
-  `backend` bridge with loopback-only published ports. Nothing host-facing binds `0.0.0.0`.
+- Network layout: every service is on the `backend` bridge, talking by compose service DNS names; caddy
+  publishes `127.0.0.1:${PUBLISH_PORT:-2023}` mapped to `:2023` in-container (the door; tailscale funnel
+  fronts it) and homepage publishes `127.0.0.1:3000`. Nothing host-facing binds `0.0.0.0`. Do not return
+  caddy or homepage to `network_mode: host`: Docker Desktop's host networking failed silently on
+  2026-12-07 (front door dead, internal healthchecks green). Host-process routes (`/admin/` :2027,
+  `/strata/` :2026, the strata widget) use `host.docker.internal` — native on Docker Desktop; on Linux
+  they need `extra_hosts: host-gateway` and services bound beyond loopback.
 - Models live in LiteLLM's postgres database (`STORE_MODEL_IN_DB`), added through `/litellm/ui`.
   `litellm/config.yaml` is bootstrap-only — do not add a `model_list` back. Core files (compose,
   litellm config, install.sh, .env.example, services/) must not reference a specific endpoint,
@@ -26,9 +30,9 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
   the database. Do not add `UI_USERNAME` / `UI_PASSWORD` back.
 - The control page checks only the password (`ADMIN_TOKEN`); the username is ignored. Behind caddy
   (`/admin/`) the login page is the auth and caddy injects the token itself.
-- Caddy (`caddy/Caddyfile`, `127.0.0.1:2023` by default, `PUBLISH_PORT` overrides) is the only port
-  exposed by Tailscale Funnel. Caddy's admin API sits on its default `127.0.0.1:2019`, so do not
-  reuse 2019.
+- Caddy (`caddy/Caddyfile`) listens on `:2023` inside the container; `PUBLISH_PORT` in `.env` maps the
+  loopback-only host port. It is the only port exposed by Tailscale Funnel. Caddy's admin API (`:2019`)
+  is container-internal and not published.
 - Login = `homelab-auth` (Rust, `services/auth`, container `auth`, loopback :2024) via caddy
   `forward_auth`. The protected `handle` blocks use `route { import login; uri strip_prefix ...;
   reverse_proxy }` on purpose: `handle_path` would strip the prefix before the auth check and break
@@ -45,7 +49,17 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 - Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
   `docker compose restart <svc>`; `up -d` won't notice.
 - Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,
-  `homelab-hermes-data`) so a project or directory rename can never orphan data. Keep the pins.
+  `homelab-hermes-data`, `homelab-brv-cli`) so a project or directory rename can never orphan
+  data. Keep the pins.
+- ByteRover memory runs as the `byterover` service sharing hermes's network and PID
+  namespaces (the brv CLI finds its daemon on loopback via a PID liveness check). Its
+  data is the gitignored host bind `./data/byterover/`, mounted at identical paths in
+  both containers; the CLI is shared through the pinned `homelab-brv-cli` volume.
+  `byterover/model-sync.mjs` keeps byterover's model equal to hermes's persisted
+  `model.default` (read from the hermes-data volume, validated against LiteLLM, first
+  exposed model as fallback) every 30 s; `BYTEROVER_MODEL` pins it. Hermes's startup
+  command resolves `model.default` against LiteLLM the same way. Do not give byterover
+  an independent model choice.
 
 ## Working here
 

@@ -13,18 +13,20 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 ```
 
 >[!NOTE]
-> caddy and homepage are host-networked (they need host-loopback reach for `/admin/`, `/strata/`
-> and status widgets); everything else runs on a bridge network with loopback-only published ports. `0.0.0.0` is not bound to any service.
+> Every service runs on a bridge network and talks by compose service DNS names; caddy and homepage publish
+> loopback-only ports (caddy is the door — tailscale funnel fronts it). The optional `/admin/` and `/strata/`
+> routes and the strata widget reach host processes through `host.docker.internal`. `0.0.0.0` is not bound to any service.
 
 ## Services
 
 | Service | Runs as | Port | Notes |
 | --- | --- | --- | --- |
-| [caddy](caddy/Caddyfile) | docker (host net) | 2023 | path routing, `forward_auth` to the login service |
+| [caddy](caddy/Caddyfile) | docker | 2023 | path routing, `forward_auth` to the login service |
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
-| [homepage](homepage/) | docker (host net) | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
+| [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
-| hermes | docker | 9119 (loopback) | Hermes Agent gateway; takes its models from LiteLLM; its own login |
+| hermes | docker | 9119 (loopback) | Hermes Agent gateway; takes its models from LiteLLM; its own login; memory via ByteRover |
+| byterover | docker (shares hermes netns) | — | ByteRover memory daemon for hermes; follows hermes's model through LiteLLM |
 | strata *(optional)* | systemd user unit | 2026 | your inference server; installed and started only if you choose |
 | [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
 
@@ -34,9 +36,6 @@ The two Rust services have unit tests (`cargo test`).
 
 Prerequisites: docker with the compose plugin. Rust and systemd are needed only
 for the optional [strata extras](docs/strata.md).
-
->[!IMPORTANT]
-> Docker host networking must be enabled.
 
 1. **Clone the repository**
 

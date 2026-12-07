@@ -27,14 +27,16 @@ ss -ltn | awk '{print $4}' | grep -E ':(2023|2024|3000|4000|5432|9119)$'        
 ```
 
 If a port is taken, find the owner with `ss -ltnp` and tell the operator before changing any port. Port changes must
-be made in all of: `compose.yaml`, `caddy/Caddyfile` (and `PUBLISH_PORT` in `.env`), `homepage/services.yaml`.
+be made in all of: `compose.yaml` (the published mappings) and `PUBLISH_PORT` in `.env`. `caddy/Caddyfile` binds
+`:2023` in-container and only changes if that changes.
 
 Only for the optional strata extras: `systemctl --user is-system-running` (needs a systemd user session) and
 `cargo --version` (needs Rust to build the control page).
 
-On Docker Desktop, caddy and homepage need the host networking feature. If the containers are up but `127.0.0.1:2023`
-refuses connections from the host, verify inside the VM (`docker exec caddy wget -S -qO /dev/null http://127.0.0.1:2023/auth/login`)
-and flag it in your report.
+Nothing needs Docker Desktop's host networking feature: caddy and homepage publish loopback-only ports. If the
+containers are up but `127.0.0.1:2023` refuses connections from the host, check the published mapping
+(`docker compose ps caddy`), check nothing else holds the port (`ss -ltnp | grep 2023`), then verify inside the
+container (`docker exec caddy wget -S -qO /dev/null http://127.0.0.1:2023/auth/login`) and flag it in your report.
 
 ## 3. Clone
 
@@ -87,9 +89,6 @@ curl -s -H 'Content-Type: application/json' \
   http://127.0.0.1:9119/auth/password-login     # {"ok":true,"next":"/"}
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2023/strata/    # 302 (login gate fires first); behind the login it is 502 unless strata is running
 ```
-
-On Docker Desktop without host networking, run the `:2023` curls through `docker exec caddy wget -S -qO /dev/null <url>`
-and compare the status line instead.
 
 ## 7. LiteLLM UI account, then lock the env login
 

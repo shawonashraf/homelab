@@ -5,7 +5,7 @@
         description: Qwen3.8-Flash-Next · chat UI; use the LiteLLM API from outside
         widget:
           type: customapi
-          url: http://127.0.0.1:2027/status
+          url: http://host.docker.internal:2027/status
           username: admin
           password: "{{HOMEPAGE_VAR_ADMIN_TOKEN}}"
           mappings:
@@ -19,7 +19,7 @@
         description: OpenAI API at /litellm/v1 · keys, logs, spend
         widget:
           type: customapi
-          url: http://127.0.0.1:4000/litellm/health/readiness
+          url: http://litellm:4000/litellm/health/readiness
           mappings:
             - field: status
               label: proxy
@@ -30,7 +30,7 @@
         icon: mdi-robot
         href: /hermes/
         description: Hermes Agent gateway · its own login
-        siteMonitor: http://127.0.0.1:9119/
+        siteMonitor: http://hermes:9119/
         username: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_USERNAME}}"
         password: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}}"
 - Admin:

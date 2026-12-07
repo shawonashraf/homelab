@@ -14,11 +14,15 @@ export CLAUDE_CODE_AUTO_MODE_MODEL=<classifier model>      # = CLASSIFIER_MODEL 
 ```
 
 Seed the classifier by setting `CLASSIFIER_MODEL`, `CLASSIFIER_API_BASE` and
-`CLASSIFIER_API_KEY` in `.env` (oMLX example values are in `.env.example` — supply your own
-key), then `docker compose up -d litellm`. Classifier requests then route through LiteLLM
-like any other request. If LiteLLM cannot serve `CLAUDE_CODE_AUTO_MODE_MODEL`,
-auto mode denies every checked action — verify with
-`claude --permission-mode auto --debug-file cc.log` and a `classifier_request_started`
-line naming your model. Don't add the classifier model in the LiteLLM UI as well;
-the env seed already serves it. On Linux, a host-resident classifier endpoint must
-bind non-loopback (see [litellm.md](litellm.md)).
+`CLASSIFIER_API_KEY` in `.env` (example values are in `.env.example` — supply your own
+key), then `docker compose up -d litellm`. The entrypoint serves that model through
+LiteLLM (bare model name + `custom_llm_provider: openai` — routes identically to the
+`openai/<name>` prefix) and injects it as `general_settings.safeguards_classifier_model`,
+so LiteLLM classifies auto-mode `dangerous_tool_use` safeguard requests server-side
+with that model (LiteLLM ≥ 1.110.4); the inference endpoint itself needs no classifier
+protocol. If LiteLLM cannot serve the model, auto mode denies every checked action —
+verify with `claude --permission-mode auto --debug-file cc.log` and a
+`classifier_request_started` line naming your model. Don't add the classifier model in
+the LiteLLM UI as well; the env seed already serves it, and a second deployment under
+the same name makes the router flip between them. On Linux, a host-resident classifier
+endpoint must bind non-loopback (see [litellm.md](litellm.md)).
