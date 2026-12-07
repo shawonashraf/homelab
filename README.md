@@ -7,6 +7,7 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
                                                         ├─ /            homepage      (login page)
                                                         ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
                                                         ├─ /hermes/     Hermes Agent gateway (its own login)
+                                                        ├─ /webui/      Hermes WebUI (dashboard password)
                                                         ├─ /auth/       login + session cookie service
                                                         ├─ /admin/      strata control page (optional, login page, token injected)
                                                         └─ /strata/     strata's own chat UI (optional)
@@ -26,6 +27,7 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
 | hermes | docker | 9119 (loopback) | Hermes Agent gateway; takes its models from LiteLLM; its own login; memory via ByteRover |
+| hermes-webui | docker | — (via caddy `/webui/`) | [Hermes WebUI](docs/hermes-webui.md) browser chat; drives the hermes gateway; dashboard password |
 | byterover | docker (shares hermes netns) | — | ByteRover memory daemon for hermes; follows hermes's model through LiteLLM |
 | strata *(optional)* | systemd user unit | 2026 | your inference server; installed and started only if you choose |
 | [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
@@ -92,6 +94,7 @@ for the optional [strata extras](docs/strata.md).
 | --- | --- |
 | [docs/litellm.md](docs/litellm.md) | first UI login, adding models/endpoints, API and keys |
 | [docs/hermes.md](docs/hermes.md) | agent gateway: login, models, operations |
+| [docs/hermes-webui.md](docs/hermes-webui.md) | browser chat UI: gateway mode, login, upgrade |
 | [docs/strata.md](docs/strata.md) | optional strata install, control page, serving through LiteLLM |
 | [docs/claude-code.md](docs/claude-code.md) | Claude Code against LiteLLM + auto-mode classifier |
 | [docs/upgrading.md](docs/upgrading.md) | migrating a machine from the old `morgoth` name |

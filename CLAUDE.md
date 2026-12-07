@@ -44,13 +44,21 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
   `/hermes/` with the prefix stripped and `X-Forwarded-Prefix: /hermes` set; hermes rewrites its
   asset URLs from that header. Not behind our login page because its apps authenticate with their
   own tokens. Its LiteLLM base URL includes the `/litellm` root path.
+- Hermes WebUI (`/webui/`, `docs/hermes-webui.md`) is the `hermes-webui` container in gateway-client
+  mode: turns go to hermes's Gateway API (`:8642`, `API_SERVER_KEY` = `LITELLM_MASTER_KEY`,
+  backend-network only), the WebUI runs no agent and mounts no hermes data; state lives on the
+  pinned `homelab-hermeswebui-data` volume. Its password-only login reuses
+  `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` (no new secret); its startup command resolves the default
+  model (LLM_MODEL_NAME pin, else first LiteLLM model) because an empty default makes gateway runs
+  request the literal model `default`. Do not give the WebUI its own agent, model config, or a
+  mount of hermes's data.
 - LiteLLM uses `SERVER_ROOT_PATH=/litellm`; its API is `/litellm/v1` everywhere, including on :4000
   directly.
 - Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
   `docker compose restart <svc>`; `up -d` won't notice.
 - Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,
-  `homelab-hermes-data`, `homelab-brv-cli`) so a project or directory rename can never orphan
-  data. Keep the pins.
+  `homelab-hermes-data`, `homelab-brv-cli`, `homelab-hermeswebui-data`) so a project or directory
+  rename can never orphan data. Keep the pins.
 - ByteRover memory runs as the `byterover` service sharing hermes's network and PID
   namespaces (the brv CLI finds its daemon on loopback via a PID liveness check). Its
   data is the gitignored host bind `./data/byterover/`, mounted at identical paths in
@@ -59,7 +67,9 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
   `model.default` (read from the hermes-data volume, validated against LiteLLM, first
   exposed model as fallback) every 30 s; `BYTEROVER_MODEL` pins it. Hermes's startup
   command resolves `model.default` against LiteLLM the same way. Do not give byterover
-  an independent model choice.
+  an independent model choice. After *recreating* hermes (not just restarting), its
+  container ID changes and byterover cannot rejoin the old netns by itself — run
+  `docker compose up -d byterover`.
 
 ## Working here
 

@@ -162,6 +162,13 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
       EXA_API_KEY: ${EXA_API_KEY:-}
+      # Gateway API server for hermes-webui (backend network only; no published
+      # port). Operational routes are key-gated; the health endpoints answer
+      # without a key. A stale API_SERVER_KEY inside the hermes data volume's
+      # .env overrides this one — see docs/hermes-webui.md ops notes.
+      API_SERVER_ENABLED: "true"
+      API_SERVER_HOST: 0.0.0.0
+      API_SERVER_KEY: ${LITELLM_MASTER_KEY}
     depends_on:
       litellm:
         condition: service_healthy
@@ -239,6 +246,66 @@ services:
       retries: 5
     restart: unless-stopped
 
+  hermes-webui:
+    image: ghcr.io/nesquena/hermes-webui:latest
+    container_name: hermes-webui
+    networks: [backend]
+    # No published ports: caddy proxies /webui/ to hermes-webui:8787.
+    environment:
+      HERMES_WEBUI_HOST: 0.0.0.0 # image default; kept explicit
+      HERMES_WEBUI_PORT: "8787"
+      # State lives on the pinned volume (image default path).
+      HERMES_WEBUI_STATE_DIR: /home/hermeswebui/.hermes/webui
+      # Password-only login; reuses the hermes dashboard secret — no new cred.
+      HERMES_WEBUI_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?set in .env}
+      # Gateway-client mode: turns run in the hermes container, not here.
+      HERMES_WEBUI_CHAT_BACKEND: gateway
+      HERMES_WEBUI_GATEWAY_BASE_URL: http://hermes:8642
+      HERMES_WEBUI_GATEWAY_API_KEY: ${LITELLM_MASTER_KEY}
+      HERMES_WEBUI_GATEWAY_USE_RUNS_API: "true" # approval cards in the UI
+      HERMES_WEBUI_SKIP_ONBOARDING: "1"
+      # Inputs for the default-model resolver below (same pins the hermes
+      # service uses). The WebUI home has no hermes config, so without a
+      # resolved default its gateway runs request the literal model
+      # "default", which LiteLLM rejects.
+      LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+    depends_on:
+      hermes:
+        condition: service_started
+    volumes:
+      - homelab-hermeswebui-data:/home/hermeswebui/.hermes
+    # Resolve the default model before handing off to the image's init script
+    # (mirrors the hermes service's startup resolver): pin wins, else the
+    # first LiteLLM-exposed model. Keeps model names out of this file.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        if [ -z "$$HERMES_WEBUI_DEFAULT_MODEL" ]; then
+          MODEL="$$LLM_MODEL_NAME"
+          if [ -z "$$MODEL" ]; then
+            MODEL="$$(python3 - "$$LITELLM_MASTER_KEY" <<'PY'
+        import json, sys, urllib.request
+        req = urllib.request.Request(
+            "http://litellm:4000/litellm/v1/models",
+            headers={"Authorization": "Bearer " + sys.argv[1]},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                models = [m["id"] for m in json.loads(resp.read().decode()).get("data", []) if isinstance(m, dict) and m.get("id")]
+            print(models[0] if models else "")
+        except Exception:
+            print("")
+        PY
+        )"
+          fi
+          if [ -n "$$MODEL" ]; then export HERMES_WEBUI_DEFAULT_MODEL="$$MODEL"; fi
+        fi
+        exec /hermeswebui_init.bash
+    restart: unless-stopped
+
   byterover:
     build:
       context: ./byterover
@@ -287,3 +354,5 @@ volumes:
     name: homelab-hermes-data
   homelab-brv-cli:
     name: homelab-brv-cli
+  homelab-hermeswebui-data:
+    name: homelab-hermeswebui-data

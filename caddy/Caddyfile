@@ -36,6 +36,17 @@ http://:2023 {
 		}
 	}
 
+	# Hermes WebUI: gateway-client mode, password-only login of its own
+	# (reuses the hermes dashboard password). All its URLs resolve relative
+	# to the page, so a plain strip_prefix mount works.
+	redir /webui /webui/
+	handle /webui/* {
+		route {
+			uri strip_prefix /webui
+			reverse_proxy hermes-webui:8787
+		}
+	}
+
 	redir /admin /admin/
 	redir /strata /strata/
 
