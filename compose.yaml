@@ -176,6 +176,45 @@ services:
       retries: 5
     restart: unless-stopped
 
+  byterover:
+    build:
+      context: ./byterover
+    image: homelab-byterover:latest
+    container_name: byterover
+    # The brv CLI finds its daemon on loopback via a PID liveness check, so
+    # this service must share hermes's network and PID namespaces.
+    network_mode: service:hermes
+    pid: service:hermes
+    restart: unless-stopped
+    depends_on:
+      hermes:
+        condition: service_started
+        restart: true # follow hermes restarts: the netns/pidns change with it
+    environment:
+      LLM_BASE_URL: http://litellm:4000/litellm/v1
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      BYTEROVER_MODEL: ${BYTEROVER_MODEL:-}
+      HOME: /opt/data/home
+      NO_UPDATE_NOTIFIER: "1"
+    volumes:
+      - homelab-brv-cli:/opt/brv
+      - ./data/byterover/tree:/opt/data/byterover
+      - ./data/byterover/data:/opt/data/home/.local/share/brv
+      - ./data/byterover/config:/opt/data/home/.config/brv
+      # The watcher reads hermes's persisted model.default (config.yaml).
+      - homelab-hermes-data:/hermes-data:ro
+      # Emptied on every container start, so the marker only exists once
+      # this start's model-sync first pass has finished.
+      - type: tmpfs
+        target: /run/brv-ready
+        tmpfs:
+          mode: 01777
+    healthcheck:
+      test: ["CMD", "test", "-f", "/run/brv-ready/configured"]
+      start_period: 120s
+      start_interval: 1s
+      interval: 30s
+
 volumes:
   homelab-pgdata:
     name: homelab-pgdata
@@ -183,3 +222,5 @@ volumes:
     name: homelab-caddy-data
   homelab-hermes-data:
     name: homelab-hermes-data
+  homelab-brv-cli:
+    name: homelab-brv-cli
