@@ -16,7 +16,8 @@
 // Env: LLM_BASE_URL, LITELLM_MASTER_KEY, BYTEROVER_MODEL (optional pin),
 //      HERMES_CONFIG_PATH (default /hermes-data/config.yaml).
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 
 // ---------------------------------------------------------------- self-test
@@ -93,6 +94,50 @@ function selfTest() {
     reasonIncludes(r.reason, "pin");
   });
 
+  // readSeedActiveModel(providersPath): string | undefined
+  const fx = mkdtempSync(tmpdir() + "/model-sync-");
+  writeFileSync(fx + "/valid.json", JSON.stringify({ activeProvider: "openai-compatible", providers: { "openai-compatible": { activeModel: "m1" } } }));
+  writeFileSync(fx + "/other.json", JSON.stringify({ activeProvider: "elsewhere", providers: { "openai-compatible": { activeModel: "m1" } } }));
+  writeFileSync(fx + "/broken.json", "not json{");
+  test("seed: reads activeModel from providers.json", () => eq(readSeedActiveModel(fx + "/valid.json"), "m1", "result"));
+  test("seed: broken json -> undefined", () => eq(readSeedActiveModel(fx + "/broken.json"), undefined, "result"));
+  test("seed: missing file -> undefined", () => eq(readSeedActiveModel(fx + "/nope.json"), undefined, "result"));
+  test("seed: unknown activeProvider -> undefined", () => eq(readSeedActiveModel(fx + "/other.json"), undefined, "result"));
+
+  // contextNote(prevHermesDefault, nextHermesDefault, model, reason): string | null
+  test("note: null when hermes default is unchanged", () => eq(contextNote("A", "A", "m", "r"), null, "result"));
+  test("note: first-seen phrasing", () => {
+    const n = contextNote(undefined, "Qwen4", "Qwen4", "exact");
+    if (typeof n !== "string" || !n.includes("first seen") || !n.includes("stays")) throw new Error(`bad note: ${JSON.stringify(n)}`);
+  });
+  test("note: changed phrasing", () => {
+    const n = contextNote("A", "B", "B", "fallback");
+    if (typeof n !== "string" || !n.includes("changed") || !n.includes("stays")) throw new Error(`bad note: ${JSON.stringify(n)}`);
+  });
+
+  // connect(baseUrl, apiKey, model, spawnImpl): throws on non-zero exit or spawn error
+  test("connect: success does not throw", () => { connect("u", "k", "m", () => ({ status: 0 })); });
+  test("connect: failure quotes status and CLI stderr", () => {
+    try {
+      connect("u", "k", "m", () => ({ status: 1, stderr: "CLI said boom" }));
+    } catch (e) {
+      if (!/status 1/.test(e.message) || !e.message.includes("boom")) throw new Error(`bad error: ${e.message}`);
+      return;
+    }
+    throw new Error("connect did not throw");
+  });
+  test("connect: spawn error propagates", () => {
+    try {
+      connect("u", "k", "m", () => ({ error: new Error("no such file") }));
+    } catch (e) {
+      if (!e.message.includes("no such file")) throw new Error(`bad error: ${e.message}`);
+      return;
+    }
+    throw new Error("connect did not throw");
+  });
+
+  rmSync(fx, { recursive: true, force: true });
+
   console.log(failures === 0 ? "\nall self-tests passed" : `\n${failures} self-test failure(s)`);
   return failures === 0 ? 0 : 1;
 }
@@ -163,19 +208,48 @@ function resolveModel(pin, hermesDefault, models) {
   return { model: models[0], reason: "no hermes default readable; using the first LiteLLM model" };
 }
 
-function connect(baseUrl, apiKey, model) {
-  const r = spawnSync(
+// The daemon's current active model, so a restart does not reconnect when
+// nothing changed. undefined when unreadable (fresh install, corruption).
+function readSeedActiveModel(providersPath) {
+  try {
+    const p = JSON.parse(readFileSync(providersPath, "utf8"));
+    const active = p?.providers?.[p?.activeProvider]?.activeModel;
+    return typeof active === "string" && active ? active : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// One-line note for when the resolution inputs moved but the resolved model
+// did not — fallbacks were otherwise silent. null when nothing moved.
+function contextNote(prevHermesDefault, nextHermesDefault, model, reason) {
+  if (prevHermesDefault === nextHermesDefault) return null;
+  const what =
+    prevHermesDefault === undefined
+      ? `hermes default first seen: ${JSON.stringify(nextHermesDefault)}`
+      : `hermes default changed: ${JSON.stringify(prevHermesDefault)} -> ${JSON.stringify(nextHermesDefault)}`;
+  return `${what}; resolved model stays ${JSON.stringify(model)} (${reason})`;
+}
+
+function connect(baseUrl, apiKey, model, spawnImpl = spawnSync) {
+  const r = spawnImpl(
     "brv",
     ["providers", "connect", "openai-compatible", "--base-url", baseUrl, "--api-key", apiKey, "--model", model],
-    { cwd: "/opt/data/byterover", stdio: "inherit", timeout: 120000 },
+    // stderr is piped so failures can quote it; stdout stays inherited (container logs).
+    { cwd: "/opt/data/byterover", stdio: ["ignore", "inherit", "pipe"], timeout: 120000 },
   );
   if (r.error) throw r.error;
-  if (r.status !== 0) throw new Error(`brv providers connect exited with status ${r.status}`);
+  if (r.status !== 0) {
+    const detail = r.stderr ? Buffer.from(r.stderr).toString().trim() : "";
+    throw new Error(`brv providers connect exited with status ${r.status}${detail ? `: ${detail.slice(-400)}` : ""}`);
+  }
 }
 
 // --------------------------------------------------------------------- main
 
 const HERMES_CONFIG_PATH = process.env.HERMES_CONFIG_PATH || "/hermes-data/config.yaml";
+const SEED_PROVIDERS_PATH = `${process.env.HOME || "/opt/data/home"}/.config/brv/providers.json`;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const log = (msg) => console.error(`model-sync: ${msg}`);
 
 async function pass(state) {
@@ -183,6 +257,12 @@ async function pass(state) {
   let hermesDefault = null;
   try {
     hermesDefault = parseHermesDefault(readFileSync(HERMES_CONFIG_PATH, "utf8"));
+    if (hermesDefault === null) {
+      // A null can be a torn write (hermes rewriting the file); retry once
+      // before treating it as "no default".
+      await sleep(250);
+      hermesDefault = parseHermesDefault(readFileSync(HERMES_CONFIG_PATH, "utf8"));
+    }
   } catch (e) {
     if (!state.configUnreadableLogged) {
       log(`cannot read hermes config at ${HERMES_CONFIG_PATH}: ${e.message}; falling back to LiteLLM's model list`);
@@ -201,7 +281,12 @@ async function pass(state) {
     return;
   }
   state.noModelsLogged = false;
-  if (model === state.lastConnected) return;
+  if (model === state.lastConnected) {
+    const note = contextNote(state.lastHermesDefaultSeen, hermesDefault, model, reason);
+    if (note) log(note);
+    state.lastHermesDefaultSeen = hermesDefault;
+    return;
+  }
   if (state.lastConnected === undefined) {
     log(`resolved model "${model}" (${reason}); connecting`);
   } else {
@@ -209,10 +294,16 @@ async function pass(state) {
   }
   connect(baseUrl, apiKey, model);
   state.lastConnected = model;
+  state.lastHermesDefaultSeen = hermesDefault;
 }
 
 async function main() {
-  const state = { lastConnected: undefined, noModelsLogged: false, configUnreadableLogged: false };
+  const state = {
+    lastConnected: readSeedActiveModel(SEED_PROVIDERS_PATH),
+    noModelsLogged: false,
+    configUnreadableLogged: false,
+    lastHermesDefaultSeen: undefined,
+  };
   if (process.argv.slice(2).includes("--once")) {
     await pass(state); // a thrown error exits non-zero via the catch below
     return;
