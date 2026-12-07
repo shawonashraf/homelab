@@ -97,12 +97,30 @@ services:
             echo "litellm: CLASSIFIER_MODEL is set but CLASSIFIER_API_BASE is empty" >&2
             exit 1
           fi
+          # Native safeguards classifier (litellm reads general_settings verbatim,
+          # so the name is injected here — model names stay out of the repo files).
+          # This is the decision model Claude Code's auto-mode dangerous_tool_use
+          # requests get classified with. The heredoc body sits at the block's base
+          # indent so it strips to column 0.
+          python - <<'PY'
+        import os, pathlib
+        path = pathlib.Path("/tmp/litellm-config.yaml")
+        text = path.read_text()
+        needle = "general_settings:\n"
+        assert needle in text, "general_settings block not found in litellm config"
+        text = text.replace(needle, needle + "  safeguards_classifier_model: " + os.environ["CLASSIFIER_MODEL"] + "\n", 1)
+        path.write_text(text)
+        PY
           cat >> /tmp/litellm-config.yaml <<EOF
 
         model_list:
           - model_name: $$CLASSIFIER_MODEL
             litellm_params:
-              model: openai/$$CLASSIFIER_MODEL
+              # Bare model name + custom_llm_provider: routes identically to the
+              # openai/<name> prefix (verified against litellm 1.110.4) but keeps
+              # the provider string out of the model name the dashboard shows.
+              model: $$CLASSIFIER_MODEL
+              custom_llm_provider: openai
               api_base: $$CLASSIFIER_API_BASE
               api_key: os.environ/CLASSIFIER_API_KEY
         EOF
