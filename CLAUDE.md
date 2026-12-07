@@ -5,8 +5,12 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 ## Facts that are not obvious from the files
 
 - Network layout: every service is on the `backend` bridge, talking by compose service DNS names; caddy
-  publishes `127.0.0.1:${PUBLISH_PORT:-2023}` mapped to `:2023` in-container (the door; tailscale funnel
-  fronts it) and homepage publishes `127.0.0.1:3000`. Nothing host-facing binds `0.0.0.0`. Do not return
+  publishes `${PUBLISH_BIND:-127.0.0.1}:${PUBLISH_PORT:-2023}` mapped to `:2023` in-container (the door;
+  tailscale funnel fronts it) and homepage publishes `127.0.0.1:3000`. The compose default is
+  loopback-only, and the repo must stay that way, but this deployment's `.env` deliberately sets
+  `PUBLISH_BIND=0.0.0.0` so the door is reachable from the LAN; every route keeps its own auth
+  (homelab login page, LiteLLM keys, hermes basic auth, WebUI password), which is why the
+  non-loopback bind is acceptable here. Do not return
   caddy or homepage to `network_mode: host`: Docker Desktop's host networking failed silently on
   2026-12-07 (front door dead, internal healthchecks green). Host-process routes (`/admin/` :2027,
   `/strata/` :2026, the strata widget) use `host.docker.internal` — native on Docker Desktop; on Linux
@@ -31,8 +35,11 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 - The control page checks only the password (`ADMIN_TOKEN`); the username is ignored. Behind caddy
   (`/admin/`) the login page is the auth and caddy injects the token itself.
 - Caddy (`caddy/Caddyfile`) listens on `:2023` inside the container; `PUBLISH_PORT` in `.env` maps the
-  loopback-only host port. It is the only port exposed by Tailscale Funnel. Caddy's admin API (`:2019`)
-  is container-internal and not published.
+  host port and `PUBLISH_BIND` picks the host address (loopback by default, `0.0.0.0` in this
+  deployment). It is the only port exposed by Tailscale Funnel. Caddy's admin API (`:2019`)
+  is container-internal and not published. Note: with a non-loopback bind, the `/` dashboard's
+  `HOMEPAGE_ALLOWED_HOSTS` allowlist may 400 on LAN-IP Host headers; the `/litellm`, `/hermes`,
+  `/webui`, `/admin`, and `/strata` routes are unaffected.
 - Login = `homelab-auth` (Rust, `services/auth`, container `auth`, loopback :2024) via caddy
   `forward_auth`. The protected `handle` blocks use `route { import login; uri strip_prefix ...;
   reverse_proxy }` on purpose: `handle_path` would strip the prefix before the auth check and break
