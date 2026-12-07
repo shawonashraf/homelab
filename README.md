@@ -45,7 +45,12 @@ for the optional [strata extras](docs/strata.md).
    git clone https://github.com/shawonashraf/homelab.git && cd homelab
    ```
 
-2. **Configuration** — `cp .env.example .env && chmod 600 .env`, then fill in every required value:
+2. **Configuration** — run `./setup-env.sh`. It generates a filled-in `.env` (permissions 600):
+   every secret and password is random, the login usernames default to `admin`, and all optional
+   values (strata key, model pins, classifier, publish port) stay commented out. Then
+   `./install.sh` runs as-is. The script refuses to overwrite an existing `.env`.
+
+   To configure by hand instead: `cp .env.example .env && chmod 600 .env`, then fill in every required value:
 
    | Variable | What it is | Example value |
    | --- | --- | --- |

@@ -54,6 +54,11 @@ The scripts and the admin unit assume this path (`EnvironmentFile` and `ExecStar
 cp .env.example .env && chmod 600 .env
 ```
 
+Or run `./setup-env.sh` instead: it generates a filled-in `.env` in one step (random secrets, usernames
+default to `admin` — agree the `WEB_USER` with the operator in step 1 before using it) and refuses to
+overwrite an existing `.env`. If you already ran `./install.sh` and it created an empty `.env`, delete
+that file first.
+
 Fill every REQUIRED variable. Generate secrets with `openssl rand -hex 32` and passwords with `openssl rand -hex 16`.
 Keep `HOMEPAGE_ALLOWED_HOSTS` at its local-only default, or set it to the public hostname from step 1 (entries are
 exact `host:port` matches; if `PUBLISH_PORT` changed, use that port). The

@@ -10,7 +10,9 @@ docker compose version >/dev/null 2>&1 || { echo "error: docker compose plugin n
 if [ ! -f .env ]; then
   cp .env.example .env
   chmod 600 .env
-  echo "Created .env from .env.example. Fill in every REQUIRED value, then re-run."
+  echo "Created an empty .env from .env.example."
+  echo "Easiest: rm .env && ./setup-env.sh (generates every value), then run ./install.sh again."
+  echo "Or fill in every REQUIRED value in .env yourself, then re-run."
   exit 1
 fi
 
