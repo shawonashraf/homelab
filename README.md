@@ -85,8 +85,13 @@ for the optional [strata extras](docs/strata.md).
    curl -s http://localhost:2023/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
    ```
 
+## Snapshots and Restoring
+
+You can use the snapshot service to manually create snapshots of container data to a directory of your choice. Check  [docs/snapshot.md](docs/snapshot.md) for further details. 
+
 ## Using Agents
-The setup includes a Hermes agent gateway by default and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
+
+The setup includes a Hermes agent gateway, alongside Hermes WebUI by default and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
 
 ## Shutting down the services
 
