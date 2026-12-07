@@ -34,6 +34,12 @@ done
 }
 
 mkdir -p hermes_wd
+# ByteRover memory binds. Docker would auto-create missing bind sources as
+# root:root, and the byterover container runs as uid 10000 and writes there
+# (brv settings, daemon state). On Linux the dirs must be owned/writable by
+# that uid — best-effort chown when running as root; see docs/hermes.md.
+mkdir -p data/byterover/tree data/byterover/data data/byterover/config
+chown -R 10000:10000 data/byterover 2>/dev/null || true
 docker compose up -d --build
 
 echo

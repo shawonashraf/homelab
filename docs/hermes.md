@@ -34,6 +34,11 @@ tree, `data/` the blob store and registry, `config/` the provider connection (cr
 on first start). The brv CLI hermes runs is published through the pinned
 `homelab-brv-cli` volume. Logs: `docker compose logs -f byterover`.
 
+`install.sh` creates `./data/byterover/`. On Linux the dirs must be writable by the
+brv user (uid 10000): if byterover crash-loops on a write, run
+`sudo chown -R 10000:10000 data/byterover`. Docker Desktop masks ownership, so there
+is nothing to do there.
+
 ## Optional settings
 
 - `EXA_API_KEY` in `.env` enables hermes's exa web-search backend; without it the gateway runs
