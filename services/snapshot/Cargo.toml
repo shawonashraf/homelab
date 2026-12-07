@@ -1,0 +1,8 @@
+[package]
+name = "homelab-snapshot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Back up and restore the homelab docker volumes to a local folder (host-side CLI)"
+
+[dependencies]
