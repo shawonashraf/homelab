@@ -106,6 +106,7 @@ The setup includes a Hermes agent gateway by default and also sets up auto mode 
 | [docs/strata.md](docs/strata.md) | optional strata install, control page, serving through LiteLLM |
 | [docs/claude-code.md](docs/claude-code.md) | Claude Code against LiteLLM + auto-mode classifier |
 | [docs/upgrading.md](docs/upgrading.md) | migrating a machine from the old `morgoth` name |
+| [docs/snapshot.md](docs/snapshot.md) | backing up and restoring the docker volumes |
 | [docs/security.md](docs/security.md) | security notes |
 | [AI_INSTALL.md](AI_INSTALL.md) | agent-driven installation guide |
 | [CLAUDE.md](CLAUDE.md) | non-obvious decisions, for coding agents |
