@@ -54,6 +54,11 @@ The workspace file panel browses the **WebUI container's** `/workspace` (empty),
 agent's workspace — the agent's files stay in the hermes container by design. Use the hermes
 dashboard or the agent's own tools for file work; the WebUI is the chat surface.
 
+The memory panel (`/api/memory`) has the same split: it reads the **WebUI container's** hermes
+home (`~/.hermes/memories`, empty here), not the gateway's — so it shows no MEMORY.md/USER.md
+even though the agent loads them from its own data volume and uses them in every run. Checking
+memory contents means asking the agent or reading the `hermes-data` volume, not the WebUI panel.
+
 ## Ops notes
 
 - Recreating the `hermes` container changes its container ID; `byterover` (which shares hermes's
