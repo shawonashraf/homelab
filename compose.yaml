@@ -244,6 +244,31 @@ services:
       retries: 5
     restart: unless-stopped
 
+  hermes-webui:
+    image: ghcr.io/nesquena/hermes-webui:latest
+    container_name: hermes-webui
+    networks: [backend]
+    # No published ports: caddy proxies /webui/ to hermes-webui:8787.
+    environment:
+      HERMES_WEBUI_HOST: 0.0.0.0 # image default; kept explicit
+      HERMES_WEBUI_PORT: "8787"
+      # State lives on the pinned volume (image default path).
+      HERMES_WEBUI_STATE_DIR: /home/hermeswebui/.hermes/webui
+      # Password-only login; reuses the hermes dashboard secret — no new cred.
+      HERMES_WEBUI_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?set in .env}
+      # Gateway-client mode: turns run in the hermes container, not here.
+      HERMES_WEBUI_CHAT_BACKEND: gateway
+      HERMES_WEBUI_GATEWAY_BASE_URL: http://hermes:8642
+      HERMES_WEBUI_GATEWAY_API_KEY: ${LITELLM_MASTER_KEY}
+      HERMES_WEBUI_GATEWAY_USE_RUNS_API: "true" # approval cards in the UI
+      HERMES_WEBUI_SKIP_ONBOARDING: "1"
+    depends_on:
+      hermes:
+        condition: service_started
+    volumes:
+      - homelab-hermeswebui-data:/home/hermeswebui/.hermes
+    restart: unless-stopped
+
   byterover:
     build:
       context: ./byterover
@@ -292,3 +317,5 @@ volumes:
     name: homelab-hermes-data
   homelab-brv-cli:
     name: homelab-brv-cli
+  homelab-hermeswebui-data:
+    name: homelab-hermeswebui-data
