@@ -33,6 +33,11 @@
         siteMonitor: http://hermes:9119/
         username: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_USERNAME}}"
         password: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}}"
+    - Hermes WebUI:
+        icon: mdi-chat-outline
+        href: /webui/
+        description: Hermes chat UI · gateway mode · same login as the dashboard
+        siteMonitor: http://hermes-webui:8787/health
 - Admin:
     - Strata control:
         icon: mdi-power
