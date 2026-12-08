@@ -29,7 +29,7 @@ const DEFAULT_VOLUMES: [&str; 4] = [
     "homelab-pgdata",
     "homelab-caddy-data",
     "homelab-hermes-data",
-    "homelab-brv-cli",
+    "homelab-honcho-pgdata",
 ];
 
 const USAGE: &str = "\
