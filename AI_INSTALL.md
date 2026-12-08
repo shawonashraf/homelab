@@ -8,15 +8,12 @@ Rules:
 
 - Never print secret values in your replies. Say which file they are in.
 - If a step fails, stop and report the command, its output, and your best guess at the cause. Do not improvise around it.
-- Strata is optional. Do not install, start, or touch anything strata-related unless the operator asked for it in step 1.
 
 ## 1. Ask the operator
 
 1. Will this be published to the internet, and how? (Tailscale Funnel is what the Caddyfile assumes; anything that
    terminates TLS and forwards to `127.0.0.1:2023` works.) What hostname?
-2. Do you want the strata integration (control page + `strata.service` unit)? If yes: where is strata installed, and
-   how is it started today?
-3. What should the login page user (`WEB_USER`) be?
+2. What should the login page user (`WEB_USER`) be?
 
 ## 2. Check the machine
 
@@ -30,9 +27,6 @@ If a port is taken, find the owner with `ss -ltnp` and tell the operator before 
 be made in all of: `compose.yaml` (the published mappings) and `PUBLISH_PORT` in `.env`. `caddy/Caddyfile` binds
 `:2023` in-container and only changes if that changes.
 
-Only for the optional strata extras: `systemctl --user is-system-running` (needs a systemd user session) and
-`cargo --version` (needs Rust to build the control page).
-
 Nothing needs Docker Desktop's host networking feature: caddy and homepage publish loopback-only ports. If the
 containers are up but `127.0.0.1:2023` refuses connections from the host, check the published mapping
 (`docker compose ps caddy`), check nothing else holds the port (`ss -ltnp | grep 2023`), then verify inside the
@@ -43,10 +37,6 @@ container (`docker exec caddy wget -S -qO /dev/null http://127.0.0.1:2023/auth/l
 ```sh
 git clone <this repo> ~/Projects/homelab && cd ~/Projects/homelab
 ```
-
-The scripts and the admin unit assume this path (`EnvironmentFile` and `ExecStart` in
-[systemd/homelab-admin.service](systemd/homelab-admin.service)). If the repo lives elsewhere, edit the
-`%h/Projects/homelab` references there.
 
 ## 4. Create `.env`
 
@@ -72,7 +62,7 @@ exact `host:port` matches; if `PUBLISH_PORT` changed, use that port). The
 ./install.sh
 ```
 
-It runs `docker compose up -d --build` and nothing else — no systemd, no strata, no model servers.
+It runs `docker compose up -d --build` and nothing else — no model servers.
 
 ## 6. Verify everything
 
@@ -92,7 +82,6 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9119/    # 302 (hermes
 curl -s -H 'Content-Type: application/json' \
   -d '{"provider":"basic","username":"'$HERMES_DASHBOARD_BASIC_AUTH_USERNAME'","password":"'$HERMES_DASHBOARD_BASIC_AUTH_PASSWORD'","next":"/"}' \
   http://127.0.0.1:9119/auth/password-login     # {"ok":true,"next":"/"}
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:2023/strata/    # 302 (login gate fires first); behind the login it is 502 unless strata is running
 ```
 
 ## 7. LiteLLM UI account, then lock the env login
@@ -119,22 +108,7 @@ API with the master key, then verify:
 curl -s http://127.0.0.1:4000/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
 ```
 
-## 9. Strata extras (only if the operator asked in step 1)
-
-1. Find how strata runs today (`pgrep -af 'serve/server.py'` or the operator's word). Edit `ExecStart` and
-   `WorkingDirectory` in [systemd/strata.service](systemd/strata.service) to match, minus any `--open` flag. Put
-   strata's `api_key` into `.env` as `STRATA_API_KEY`.
-2. `./install-strata.sh` — builds `homelab-admin`, symlinks both units, enables and starts the control page. It does
-   **not** start strata.
-3. The operator starts the model server when they want it: `systemctl --user start strata.service` (the first start
-   loads weights and takes minutes). Verify the control page:
-   `curl -u admin:$ADMIN_TOKEN http://127.0.0.1:2027/status`.
-4. To serve strata models through LiteLLM, the operator adds it in the UI like any other endpoint; a host-resident
-   strata must bind a non-loopback address for the litellm container to reach it. Say so before they try.
-5. If `loginctl show-user "$USER" -p Linger` shows `Linger=no`, the operator runs `loginctl enable-linger $USER`
-   (may need sudo) so the user units survive logout. Verify: `Linger=yes`.
-
-## 10. Publish
+## 9. Publish
 
 - Tailscale Funnel: the operator runs `sudo tailscale funnel --bg 2023`, then `tailscale funnel status` must show
   `/ proxy http://127.0.0.1:2023`. Verify from outside the machine if possible:
@@ -142,13 +116,12 @@ curl -s http://127.0.0.1:4000/litellm/v1/models -H "Authorization: Bearer $LITEL
 - When publishing, set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname (keep the local entries), then
   `docker compose up -d homepage`.
 
-## 11. Hand-off
+## 10. Hand-off
 
 Report to the operator, without secret values:
 
 - URLs: the public host, and locally `http://localhost:2023`; the LiteLLM API base `/litellm/v1`; hermes at `/hermes/`.
-- Where credentials live: `.env` (login page user/password, master key, admin token, hermes dashboard login).
+- Where credentials live: `.env` (login page user/password, master key, hermes dashboard login).
 - How to add models: the LiteLLM UI at `/litellm/ui`; they are stored in the database.
-- How to restart things: `docker compose up -d`, or `docker compose restart <svc>` after editing a bind-mounted config;
-  the strata control page at `/admin/` if the extras were installed.
+- How to restart things: `docker compose up -d`, or `docker compose restart <svc>` after editing a bind-mounted config.
 - Anything you could not verify, named explicitly.

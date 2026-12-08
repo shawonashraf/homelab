@@ -2,11 +2,7 @@
 # compose publishes it loopback-only (host port from PUBLISH_PORT). Tailscale
 # Funnel terminates TLS in front.
 #
-# Upstreams are compose service names (containers on the backend network) or
-# host.docker.internal (host processes: strata :2026, homelab-admin :2027).
-# host.docker.internal resolves natively on Docker Desktop; on Linux this
-# service needs extra_hosts host-gateway and the host services must bind
-# beyond loopback.
+# Upstreams are compose service names (containers on the backend network).
 
 # Login page + session cookie, served by the homelab-auth container (see /auth/login, /auth/logout)
 (login) {
@@ -33,40 +29,6 @@ http://:2023 {
 			reverse_proxy hermes:9119 {
 				header_up X-Forwarded-Prefix /hermes
 			}
-		}
-	}
-
-	# Hermes WebUI: gateway-client mode, password-only login of its own
-	# (reuses the hermes dashboard password). All its URLs resolve relative
-	# to the page, so a plain strip_prefix mount works.
-	redir /webui /webui/
-	handle /webui/* {
-		route {
-			uri strip_prefix /webui
-			reverse_proxy hermes-webui:8787
-		}
-	}
-
-	redir /admin /admin/
-	redir /strata /strata/
-
-	# Control page: the login above replaces the page's own token prompt
-	handle /admin/* {
-		route { # route keeps this order: check the login on the full path, then strip the prefix
-			import login
-			uri strip_prefix /admin
-			reverse_proxy host.docker.internal:2027 {
-				header_up Authorization "Bearer {$ADMIN_TOKEN}"
-			}
-		}
-	}
-
-	# Strata's own chat UI (asks for the strata API key itself)
-	handle /strata/* {
-		route {
-			import login
-			uri strip_prefix /strata
-			reverse_proxy host.docker.internal:2026
 		}
 	}
 

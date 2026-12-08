@@ -2,9 +2,9 @@
 
 `homelab-snapshot` is a host-side command-line tool that backs up and restores the
 Docker volumes which hold the homelab's container data. With no volume arguments it
-covers the five pinned volumes from `compose.yaml`: `homelab-pgdata` (the LiteLLM
-database), `homelab-caddy-data`, `homelab-hermes-data`, `homelab-brv-cli`, and
-`homelab-hermeswebui-data`. The host bind mounts under `./data/` are ordinary files
+covers the four pinned volumes from `compose.yaml`: `homelab-pgdata` (the LiteLLM
+database), `homelab-caddy-data`, `homelab-hermes-data`, and `homelab-brv-cli`.
+The host bind mounts under `./data/` are ordinary files
 on disk, so this tool does not cover them; back those up with your usual file-level
 tooling if you want them included.
 

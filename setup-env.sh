@@ -2,8 +2,8 @@
 # Creates a filled-in .env from .env.example so ./install.sh can run as-is.
 # Every required value is generated: secrets and passwords are random hex,
 # usernames default to "admin" (change them in .env before installing if you
-# want). Optional values (strata key, model pins, classifier, publish port)
-# stay commented out — strata is untouched here.
+# want). Optional values (model pins, classifier, publish port) stay
+# commented out.
 #
 # Refuses to overwrite an existing .env: LITELLM_SALT_KEY must never change
 # once the stack has started. Re-run only after deleting .env.
@@ -31,7 +31,6 @@ web_user=admin
 hermes_user=admin
 web_password=$(hex 16)
 auth_secret=$(hex 32)
-admin_token=$(hex 16)
 litellm_master_key="sk-$(hex 16)"
 litellm_salt_key=$(hex 32)
 postgres_password=$(hex 16)
@@ -44,7 +43,6 @@ while IFS= read -r line || [ -n "$line" ]; do
     WEB_USER=*)                             line="WEB_USER=$web_user" ;;
     WEB_PASSWORD=*)                         line="WEB_PASSWORD=$web_password" ;;
     AUTH_SECRET=*)                          line="AUTH_SECRET=$auth_secret" ;;
-    ADMIN_TOKEN=*)                          line="ADMIN_TOKEN=$admin_token" ;;
     LITELLM_MASTER_KEY=*)                   line="LITELLM_MASTER_KEY=$litellm_master_key" ;;
     LITELLM_SALT_KEY=*)                     line="LITELLM_SALT_KEY=$litellm_salt_key" ;;
     POSTGRES_PASSWORD=*)                    line="POSTGRES_PASSWORD=$postgres_password" ;;
@@ -60,6 +58,5 @@ chmod 600 .env
 echo "Created .env (permissions 600) with generated values. Logins:"
 echo "  login page:       $web_user  (WEB_PASSWORD in .env)"
 echo "  hermes dashboard: $hermes_user  (HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env)"
-echo "ADMIN_TOKEN is generated too, but only used by the optional strata control page."
 echo
 echo "Next: ./install.sh"
