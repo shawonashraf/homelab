@@ -185,16 +185,15 @@ services:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
       EXA_API_KEY: ${EXA_API_KEY:-}
+      HONCHO_PEER_NAME: ${HONCHO_PEER_NAME:?set in .env}
     depends_on:
       litellm:
+        condition: service_healthy
+      honcho:
         condition: service_healthy
     volumes:
       - homelab-hermes-data:/opt/data
       - ./hermes_wd:/workdirectory
-      - homelab-brv-cli:/opt/data/.brv-cli:ro
-      - ./data/byterover/tree:/opt/data/byterover
-      - ./data/byterover/data:/opt/data/home/.local/share/brv
-      - ./data/byterover/config:/opt/data/home/.config/brv
     command:
       - sh
       - -c
@@ -244,7 +243,31 @@ services:
         fi
         hermes config set terminal.cwd /workdirectory
         if [ -n "$$EXA_API_KEY" ]; then hermes config set web.backend exa; fi
-        hermes config set memory.provider byterover
+        # Honcho memory: the plugin persists in the hermes-data volume, so the
+        # install check makes this a no-op after the first start. Install failure
+        # is non-fatal: fall back to built-in memory and start the gateway anyway.
+        if ! hermes plugins list --plain 2>/dev/null | grep -qw honcho; then
+          hermes plugins install honcho --yes-deps --enable \
+            || echo "hermes: WARNING honcho plugin install failed; using built-in memory" >&2
+        fi
+        cat > /opt/data/honcho.json <<EOF
+        {
+          "hosts": {
+            "hermes": {
+              "baseUrl": "http://honcho:8000",
+              "workspace": "hermes",
+              "peerName": "$$HONCHO_PEER_NAME",
+              "aiPeer": "hermes",
+              "enabled": true
+            }
+          }
+        }
+        EOF
+        if hermes plugins list --plain 2>/dev/null | grep -qw honcho; then
+          hermes config set memory.provider honcho
+        else
+          hermes memory off # a stale provider (e.g. byterover) would break startup
+        fi
         exec hermes gateway run
     healthcheck:
       test:
@@ -261,45 +284,6 @@ services:
       start_period: 120s
       retries: 5
     restart: unless-stopped
-
-  byterover:
-    build:
-      context: ./byterover
-    image: homelab-byterover:latest
-    container_name: byterover
-    # The brv CLI finds its daemon on loopback via a PID liveness check, so
-    # this service must share hermes's network and PID namespaces.
-    network_mode: service:hermes
-    pid: service:hermes
-    restart: unless-stopped
-    depends_on:
-      hermes:
-        condition: service_started
-        restart: true # follow hermes restarts: the netns/pidns change with it
-    environment:
-      LLM_BASE_URL: http://litellm:4000/litellm/v1
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
-      BYTEROVER_MODEL: ${BYTEROVER_MODEL:-}
-      HOME: /opt/data/home
-      NO_UPDATE_NOTIFIER: "1"
-    volumes:
-      - homelab-brv-cli:/opt/brv
-      - ./data/byterover/tree:/opt/data/byterover
-      - ./data/byterover/data:/opt/data/home/.local/share/brv
-      - ./data/byterover/config:/opt/data/home/.config/brv
-      # The watcher reads hermes's persisted model.default (config.yaml).
-      - homelab-hermes-data:/hermes-data:ro
-      # Emptied on every container start, so the marker only exists once
-      # this start's model-sync first pass has finished.
-      - type: tmpfs
-        target: /run/brv-ready
-        tmpfs:
-          mode: 01777
-    healthcheck:
-      test: ["CMD", "test", "-f", "/run/brv-ready/configured"]
-      start_period: 120s
-      start_interval: 1s
-      interval: 30s
 
   honcho-db:
     image: pgvector/pgvector:pg15
@@ -367,7 +351,5 @@ volumes:
     name: homelab-caddy-data
   homelab-hermes-data:
     name: homelab-hermes-data
-  homelab-brv-cli:
-    name: homelab-brv-cli
   homelab-honcho-pgdata:
     name: homelab-honcho-pgdata
