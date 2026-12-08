@@ -22,8 +22,8 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
 | [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
-| hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via ByteRover |
-| byterover | docker (shares hermes netns) | — | ByteRover memory daemon for hermes; follows hermes's model through LiteLLM |
+| hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via Honcho |
+| honcho + honcho-deriver + honcho-db | docker | 8000 (loopback) | Self-hosted [Honcho](https://github.com/plastic-labs/honcho) memory server for hermes; all models served through LiteLLM |
 
 
 ## Getting Started
@@ -52,6 +52,10 @@ Prerequisites: docker with the compose plugin.
    | `POSTGRES_PASSWORD` | LiteLLM's database | `openssl rand -hex 16` |
    | `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` | hermes dashboard login | any username / `openssl rand -hex 16` |
    | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023` for local-only; add your public hostname when publishing |
+   | `HONCHO_DB_PASSWORD` | the Honcho memory database | `openssl rand -hex 16` |
+   | `HONCHO_MODEL` | Honcho's generation model; a LiteLLM chat model with tool calling | one of your LiteLLM models |
+   | `HONCHO_EMBEDDING_MODEL` / `HONCHO_EMBEDDING_DIMENSIONS` | Honcho's embedding model and its vector dimensions | `Qwen3-Embedding-0.6B` / `1024` |
+   | `HONCHO_PEER_NAME` | your peer name in Honcho; how hermes files memories about you | your name |
 
    Optional values (publishing port, session TTL, hermes model pinning, the Claude Code
    classifier) are commented in `.env.example`.
@@ -79,7 +83,7 @@ You can use the snapshot service to manually create snapshots of container data 
 
 ## Using Agents
 
-The setup includes a Hermes agent gateway and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
+The setup includes a Hermes agent gateway with self-hosted Honcho memory (all models served through LiteLLM), and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
 
 ## Shutting down the services
 
@@ -95,6 +99,7 @@ The setup includes a Hermes agent gateway and also sets up auto mode safeguard c
 | --- | --- |
 | [docs/litellm.md](docs/litellm.md) | first UI login, adding models/endpoints, API and keys |
 | [docs/hermes.md](docs/hermes.md) | agent gateway: login, models, operations |
+| [docs/honcho.md](docs/honcho.md) | self-hosted Honcho memory: services, models, migration, troubleshooting |
 | [docs/claude-code.md](docs/claude-code.md) | Claude Code against LiteLLM + auto-mode classifier |
 | [docs/upgrading.md](docs/upgrading.md) | migrating a machine from the old `morgoth` name |
 | [docs/snapshot.md](docs/snapshot.md) | backing up and restoring the docker volumes |
