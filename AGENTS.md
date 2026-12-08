@@ -29,10 +29,10 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
   `HOMEPAGE_ALLOWED_HOSTS` allowlist may 400 on LAN-IP Host headers; the `/litellm` and `/hermes`
   routes are unaffected.
 - Login = `homelab-auth` (Rust, `services/auth`, container `auth`, loopback :2024) via caddy
-  `forward_auth`. The protected `handle` blocks use `route { import login; uri strip_prefix ...;
-  reverse_proxy }` on purpose: `handle_path` would strip the prefix before the auth check and break
-  the return-to URL. The page template uses `{{rd}}` placeholders, not `%` formatting, because the
-  CSS contains `%`.
+  `forward_auth`. The `(login)` snippet is imported only by the catch-all `/` handler that proxies
+  to homepage. `/hermes/` uses `route { uri strip_prefix /hermes; reverse_proxy }` with
+  `X-Forwarded-Prefix` so hermes rewrites its asset URLs; keep that shape rather than `handle_path`.
+  The page template uses `{{rd}}` placeholders, not `%` formatting, because the CSS contains `%`.
 - Hermes runs in compose (`nousresearch/hermes-agent`): the dashboard is an s6 service enabled by
   `HERMES_DASHBOARD=1` on :9119, and a non-loopback bind requires the
   `HERMES_DASHBOARD_BASIC_AUTH_*` credentials (it fails closed without them). It is proxied at
