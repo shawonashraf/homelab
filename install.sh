@@ -1,6 +1,5 @@
 #!/bin/sh
-# Installs the homelab core stack: docker compose up. Strata is optional and is
-# NOT touched here — see install-strata.sh. Re-runnable.
+# Installs the homelab core stack: docker compose up. Re-runnable.
 set -eu
 cd "$(dirname "$0")"
 
@@ -20,7 +19,7 @@ fi
 # stripping CR (CRLF files) or surrounding quotes — all three let a half-configured
 # stack through a naive check.
 missing=""
-for v in WEB_USER WEB_PASSWORD AUTH_SECRET ADMIN_TOKEN LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS; do
+for v in WEB_USER WEB_PASSWORD AUTH_SECRET LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS; do
   raw=$(grep -m1 "^${v}=" .env 2>/dev/null | tr -d '\r')
   val=${raw#*=}
   case "$val" in
@@ -50,4 +49,3 @@ echo "litellm   http://localhost:2023/litellm/ui   (first login: see docs/litell
 echo "hermes    http://localhost:2023/hermes/      (login: HERMES_DASHBOARD_BASIC_AUTH_* from .env)"
 echo
 echo "Models and endpoints are added in the LiteLLM UI — nothing is hardcoded here."
-echo "Strata is optional: run ./install-strata.sh if you want the control page."

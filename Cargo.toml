@@ -1,5 +1,5 @@
 [workspace]
-members = ["services/auth", "services/admin", "services/snapshot"]
+members = ["services/auth", "services/snapshot"]
 resolver = "2"
 
 [workspace.package]

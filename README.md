@@ -7,16 +7,12 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
                                                         ├─ /            homepage      (login page)
                                                         ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
                                                         ├─ /hermes/     Hermes Agent gateway (its own login)
-                                                        ├─ /webui/      Hermes WebUI (dashboard password)
-                                                        ├─ /auth/       login + session cookie service
-                                                        ├─ /admin/      strata control page (optional, login page, token injected)
-                                                        └─ /strata/     strata's own chat UI (optional)
+                                                        └─ /auth/       login + session cookie service
 ```
 
 >[!NOTE]
 > Every service runs on a bridge network and talks by compose service DNS names; caddy and homepage publish
-> loopback-only ports (caddy is the door — tailscale funnel fronts it). The optional `/admin/` and `/strata/`
-> routes and the strata widget reach host processes through `host.docker.internal`. `0.0.0.0` is not bound to any service.
+> loopback-only ports (caddy is the door — tailscale funnel fronts it). `0.0.0.0` is not bound to any service.
 
 ## Services
 
@@ -27,16 +23,12 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
 | hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via ByteRover |
-| hermes-webui | docker | — (via caddy `/webui/`) | [Hermes WebUI](docs/hermes-webui.md) browser chat |
 | byterover | docker (shares hermes netns) | — | ByteRover memory daemon for hermes; follows hermes's model through LiteLLM |
-| strata *(optional)* | systemd user unit | 2026 | [Strata](https://github.com/Niko1221/Strata) based inference server |
-| [homelab-admin](services/admin) *(optional)* | systemd user unit | 2027 | control page: start / stop / restart strata, tail its logs |
 
 
 ## Getting Started
 
-Prerequisites: docker with the compose plugin. Rust and systemd are needed only
-for the optional [strata extras](docs/strata.md).
+Prerequisites: docker with the compose plugin.
 
 1. **Clone the repository**
 
@@ -55,7 +47,6 @@ for the optional [strata extras](docs/strata.md).
    | --- | --- | --- |
    | `WEB_USER` / `WEB_PASSWORD` | login page credentials | your name / `openssl rand -hex 16` |
    | `AUTH_SECRET` | signs session cookies; rotating it logs everyone out | `openssl rand -hex 32` |
-   | `ADMIN_TOKEN` | strata control page password (optional feature) | `openssl rand -hex 16` |
    | `LITELLM_MASTER_KEY` | LiteLLM admin key; also what hermes uses | `sk-` + `openssl rand -hex 16` |
    | `LITELLM_SALT_KEY` | encrypts keys stored in LiteLLM's DB — never change after first start | `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | LiteLLM's database | `openssl rand -hex 16` |
@@ -63,12 +54,9 @@ for the optional [strata extras](docs/strata.md).
    | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023` for local-only; add your public hostname when publishing |
 
    Optional values (publishing port, session TTL, hermes model pinning, the Claude Code
-   classifier, the strata key) are commented in `.env.example`.
+   classifier) are commented in `.env.example`.
 
-3. **Install** — Afterwards, run `./install.sh` to set up the core services.
-
->[!NOTE]
-> Although the repository provides a configuration for Strata, it's optional and you may choose to use any LLM inference provider via LiteLLM. `install.sh` does not install anything related to Strata by default. 
+3. **Install** — Afterwards, run `./install.sh` to set up the core services. 
 
 
 
@@ -78,7 +66,7 @@ for the optional [strata extras](docs/strata.md).
    exists: briefly allow env login, sign in as `admin` with the master key, create your user,
    lock it again. Steps: [docs/litellm.md](docs/litellm.md#first-ui-login-one-time).
 
-6. **Add your first model** — in the LiteLLM UI (`/litellm/ui`), add your endpoint, either cloud or local (lm studio, omlx, strata, llama.cpp etc.). To verify that the endpoint is working, run:
+6. **Add your first model** — in the LiteLLM UI (`/litellm/ui`), add your endpoint, either cloud or local (lm studio, omlx, llama.cpp etc.). To verify that the endpoint is working, run:
 
    ```bash
    . ./.env
@@ -91,7 +79,7 @@ You can use the snapshot service to manually create snapshots of container data 
 
 ## Using Agents
 
-The setup includes a Hermes agent gateway, alongside Hermes WebUI by default and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
+The setup includes a Hermes agent gateway and also sets up auto mode safeguard classifier for claude code in LiteLLM (required for running claude code in full auto mode). 
 
 ## Shutting down the services
 
@@ -107,8 +95,6 @@ The setup includes a Hermes agent gateway, alongside Hermes WebUI by default and
 | --- | --- |
 | [docs/litellm.md](docs/litellm.md) | first UI login, adding models/endpoints, API and keys |
 | [docs/hermes.md](docs/hermes.md) | agent gateway: login, models, operations |
-| [docs/hermes-webui.md](docs/hermes-webui.md) | browser chat UI: gateway mode, login, upgrade |
-| [docs/strata.md](docs/strata.md) | optional strata install, control page, serving through LiteLLM |
 | [docs/claude-code.md](docs/claude-code.md) | Claude Code against LiteLLM + auto-mode classifier |
 | [docs/upgrading.md](docs/upgrading.md) | migrating a machine from the old `morgoth` name |
 | [docs/snapshot.md](docs/snapshot.md) | backing up and restoring the docker volumes |

@@ -1,18 +1,4 @@
 - Inference:
-    - Strata:
-        icon: mdi-brain
-        href: /strata/
-        description: Qwen3.8-Flash-Next · chat UI; use the LiteLLM API from outside
-        widget:
-          type: customapi
-          url: http://host.docker.internal:2027/status
-          username: admin
-          password: "{{HOMEPAGE_VAR_ADMIN_TOKEN}}"
-          mappings:
-            - field: unit
-              label: service
-            - field: api
-              label: api
     - LiteLLM:
         icon: mdi-router-network
         href: /litellm/ui
@@ -33,13 +19,3 @@
         siteMonitor: http://hermes:9119/
         username: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_USERNAME}}"
         password: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}}"
-    - Hermes WebUI:
-        icon: mdi-chat-outline
-        href: /webui/
-        description: Hermes chat UI · gateway mode · same login as the dashboard
-        siteMonitor: http://hermes-webui:8787/health
-- Admin:
-    - Strata control:
-        icon: mdi-power
-        href: /admin/
-        description: start / stop / restart the model server

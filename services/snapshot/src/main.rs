@@ -25,12 +25,11 @@ const TAR_IMAGE: &str = "alpine:3.20";
 /// The volumes snapshotted when none are named on the command line. These are
 /// the pinned compose volumes; host bind mounts under `./data/` are files on
 /// disk, not volumes, and are out of scope for this tool.
-const DEFAULT_VOLUMES: [&str; 5] = [
+const DEFAULT_VOLUMES: [&str; 4] = [
     "homelab-pgdata",
     "homelab-caddy-data",
     "homelab-hermes-data",
     "homelab-brv-cli",
-    "homelab-hermeswebui-data",
 ];
 
 const USAGE: &str = "\
@@ -38,7 +37,7 @@ homelab-snapshot: back up and restore the homelab docker volumes.
 
 Usage:
   homelab-snapshot snapshot [--dest DIR] [VOLUME ...]
-      Archive each named volume (or all five default homelab volumes) into
+      Archive each named volume (or all four default homelab volumes) into
       DIR/<volume>-<UTC timestamp>.tar.gz. DIR defaults to $SNAPSHOT_DIR and
       is created if missing.
 

@@ -39,7 +39,7 @@ After the first login, in the UI:
 - **Cloud providers**: OpenRouter (model `openrouter/<model>` + its key), Anthropic, or anything
   LiteLLM supports — the UI walks you through it.
 - **Any OpenAI-compatible server**: provider `openai`, `api_base: http://<host>:<port>/v1`, key.
-- **Host-resident servers** (e.g. strata on the same machine): they must bind a **non-loopback**
+- **Host-resident servers** (on the same machine): they must bind a **non-loopback**
   address for the litellm container to reach it. On Docker Desktop `host.docker.internal` reaches
   the host's loopback; on Linux the endpoint itself must bind accordingly.
 
