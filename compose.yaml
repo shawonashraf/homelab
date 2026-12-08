@@ -7,6 +7,35 @@ networks:
   backend:
     driver: bridge
 
+# Shared environment for the honcho API and deriver. Every honcho model
+# feature points at LiteLLM; model names come from .env, never from this file.
+x-honcho-env: &honcho-env
+  DB_CONNECTION_URI: postgresql+psycopg://honcho:${HONCHO_DB_PASSWORD:?set in .env}@honcho-db:5432/honcho
+  AUTH_USE_AUTH: "false" # loopback-only publish; nothing outside compose can reach the API
+  CACHE_ENABLED: "false" # no redis in the stack; honcho's cache defaults to off
+  LLM_OPENAI_API_KEY: ${LITELLM_MASTER_KEY} # the openai transport reads its key from here
+  DERIVER_MODEL_CONFIG__MODEL: ${HONCHO_MODEL:?set in .env}
+  DERIVER_MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  SUMMARY_MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  SUMMARY_MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DREAM_DEDUCTION_MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DREAM_DEDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DREAM_INDUCTION_MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DREAM_INDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DIALECTIC_LEVELS__minimal__MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DIALECTIC_LEVELS__minimal__MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DIALECTIC_LEVELS__low__MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DIALECTIC_LEVELS__low__MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DIALECTIC_LEVELS__medium__MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DIALECTIC_LEVELS__medium__MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DIALECTIC_LEVELS__high__MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DIALECTIC_LEVELS__high__MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  DIALECTIC_LEVELS__max__MODEL_CONFIG__MODEL: ${HONCHO_MODEL}
+  DIALECTIC_LEVELS__max__MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  EMBEDDING_MODEL_CONFIG__MODEL: ${HONCHO_EMBEDDING_MODEL:?set in .env}
+  EMBEDDING_MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
+  EMBEDDING_VECTOR_DIMENSIONS: ${HONCHO_EMBEDDING_DIMENSIONS:-1024}
+
 services:
   caddy:
     image: caddy:2-alpine
@@ -272,6 +301,65 @@ services:
       start_interval: 1s
       interval: 30s
 
+  honcho-db:
+    image: pgvector/pgvector:pg15
+    container_name: honcho-db
+    networks: [backend]
+    environment:
+      POSTGRES_USER: honcho
+      POSTGRES_PASSWORD: ${HONCHO_DB_PASSWORD:?set in .env}
+      POSTGRES_DB: honcho
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - homelab-honcho-pgdata:/var/lib/postgresql/data
+      - ./honcho/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U honcho"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  honcho:
+    image: ghcr.io/plastic-labs/honcho:latest
+    container_name: honcho
+    networks: [backend]
+    ports:
+      - "127.0.0.1:8000:8000" # loopback only: the migration script and troubleshooting
+    # The image's docker/entrypoint.sh runs migrations and then the API, but
+    # it leaves pgvector at the default 1536 dims; with a different
+    # EMBEDDING_VECTOR_DIMENSIONS the startup validator refuses to boot.
+    # configure_embeddings.py is a documented no-op once dims match, so the
+    # whole sequence is safe (and required) on every start.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        /app/.venv/bin/python scripts/provision_db.py
+        /app/.venv/bin/python scripts/configure_embeddings.py --yes
+        exec /app/.venv/bin/fastapi run --host 0.0.0.0 --workers "$${API_WORKERS:-1}" src/main.py
+    environment: *honcho-env
+    depends_on:
+      honcho-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
+      interval: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  honcho-deriver:
+    image: ghcr.io/plastic-labs/honcho:latest
+    container_name: honcho-deriver
+    networks: [backend]
+    entrypoint: ["/app/.venv/bin/python", "-m", "src.deriver"]
+    environment: *honcho-env
+    depends_on:
+      honcho:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   homelab-pgdata:
     name: homelab-pgdata
@@ -281,3 +369,5 @@ volumes:
     name: homelab-hermes-data
   homelab-brv-cli:
     name: homelab-brv-cli
+  homelab-honcho-pgdata:
+    name: homelab-honcho-pgdata
