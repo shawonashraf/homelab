@@ -19,7 +19,7 @@ fi
 # stripping CR (CRLF files) or surrounding quotes — all three let a half-configured
 # stack through a naive check.
 missing=""
-for v in WEB_USER WEB_PASSWORD AUTH_SECRET LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS; do
+for v in WEB_USER WEB_PASSWORD AUTH_SECRET LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS HONCHO_DB_PASSWORD HONCHO_MODEL HONCHO_EMBEDDING_MODEL HONCHO_PEER_NAME; do
   raw=$(grep -m1 "^${v}=" .env 2>/dev/null | tr -d '\r')
   val=${raw#*=}
   case "$val" in
@@ -35,12 +35,6 @@ done
 }
 
 mkdir -p hermes_wd
-# ByteRover memory binds. Docker would auto-create missing bind sources as
-# root:root, and the byterover container runs as uid 10000 and writes there
-# (brv settings, daemon state). On Linux the dirs must be owned/writable by
-# that uid — best-effort chown when running as root; see docs/hermes.md.
-mkdir -p data/byterover/tree data/byterover/data data/byterover/config
-chown -R 10000:10000 data/byterover 2>/dev/null || true
 docker compose up -d --build
 
 echo

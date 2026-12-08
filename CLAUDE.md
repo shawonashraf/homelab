@@ -44,19 +44,25 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 - Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
   `docker compose restart <svc>`; `up -d` won't notice.
 - Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,
-  `homelab-hermes-data`, `homelab-brv-cli`) so a project or directory
+  `homelab-hermes-data`, `homelab-honcho-pgdata`) so a project or directory
   rename can never orphan data. Keep the pins.
-- ByteRover memory runs as the `byterover` service sharing hermes's network and PID
-  namespaces (the brv CLI finds its daemon on loopback via a PID liveness check). Its
-  data is the gitignored host bind `./data/byterover/`, mounted at identical paths in
-  both containers; the CLI is shared through the pinned `homelab-brv-cli` volume.
-  `byterover/model-sync.mjs` keeps byterover's model equal to hermes's persisted
-  `model.default` (read from the hermes-data volume, validated against LiteLLM, first
-  exposed model as fallback) every 30 s; `BYTEROVER_MODEL` pins it. Hermes's startup
-  command resolves `model.default` against LiteLLM the same way. Do not give byterover
-  an independent model choice. After *recreating* hermes (not just restarting), its
-  container ID changes and byterover cannot rejoin the old netns by itself — run
-  `docker compose up -d byterover`.
+- Honcho memory runs as three compose services: `honcho` (the API, published
+  loopback-only on `127.0.0.1:8000` for the migration script and troubleshooting),
+  `honcho-deriver` (the background worker), and `honcho-db` (pgvector Postgres,
+  pinned volume `homelab-honcho-pgdata`). `AUTH_USE_AUTH=false` is safe because the
+  API is loopback-only and has no caddy route; do not publish it further or add an
+  `apiKey` to hermes's `honcho.json`. Every model feature (deriver, summaries, dreams,
+  dialectic, embeddings) points at LiteLLM through the shared `x-honcho-env` block,
+  and the model names come from `HONCHO_MODEL`, `HONCHO_EMBEDDING_MODEL`, and
+  `HONCHO_EMBEDDING_DIMENSIONS` in `.env` — never from repo files, and never Honcho
+  cloud. `HONCHO_MODEL` is pinned to the model hermes chats with so oMLX loads one
+  chat model, not two; there is no watcher following hermes `/model` switches. The
+  hermes startup command installs the honcho plugin once (it persists in the
+  `homelab-hermes-data` volume) and writes `/opt/data/honcho.json`; a failed install
+  is non-fatal — hermes falls back to built-in memory with a warning instead of
+  crash-looping. `honcho/migrate-byterover.mjs` is the one-shot importer that moved
+  the old ByteRover memories in; the old `./data/byterover/` tree stays on disk
+  (gitignored) as an archive. Details: `docs/honcho.md`.
 
 ## Working here
 
