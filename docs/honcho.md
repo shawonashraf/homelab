@@ -88,8 +88,11 @@ as duplicates), and creates each one as a honcho conclusion in a dedicated
 
 The script is rerunnable: a state file (`data/honcho-migration-state.json`, gitignored)
 records each entry's path and content hash, so unchanged entries are skipped and
-changed ones are imported again as new conclusions. To run it (the honcho API must be
-up, and `HONCHO_PEER_NAME` must be set in `.env`):
+changed ones are imported again as new conclusions. If you restore
+`homelab-honcho-pgdata` from a snapshot older than your last import, delete
+`data/honcho-migration-state.json` before rerunning the script, or the importer will
+skip entries the restored database no longer contains. To run it (the honcho API must
+be up, and `HONCHO_PEER_NAME` must be set in `.env`):
 
 ```bash
 node honcho/migrate-byterover.mjs --dry-run   # list what would import; writes nothing

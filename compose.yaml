@@ -264,9 +264,13 @@ services:
         }
         EOF
         if hermes plugins list --plain 2>/dev/null | grep -qw honcho; then
-          hermes config set memory.provider honcho
+          hermes config set memory.provider honcho \
+            || echo "hermes: WARNING could not set memory.provider honcho" >&2
         else
-          hermes memory off # a stale provider (e.g. byterover) would break startup
+          # A stale provider (e.g. byterover) would break startup; the guard keeps
+          # this fail-open branch fail-open under set -e.
+          hermes memory off \
+            || echo "hermes: WARNING could not disable stale memory provider" >&2
         fi
         exec hermes gateway run
     healthcheck:
