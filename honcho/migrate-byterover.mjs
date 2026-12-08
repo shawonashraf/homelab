@@ -278,35 +278,46 @@ async function main() {
   }
 
   const ws = encodeURIComponent(opts.workspace);
-  // Get-or-create: 409 means it already exists; the id we sent is the key.
-  await api(opts, "POST", "/workspaces", { id: opts.workspace }, { tolerateConflict: true });
-  const peerRes = await api(
-    opts,
-    "POST",
-    `/workspaces/${ws}/peers`,
-    { id: opts.peer },
-    { tolerateConflict: true },
-  );
-  const peerId = peerRes.json?.id ?? opts.peer;
-  const aiRes = await api(
-    opts,
-    "POST",
-    `/workspaces/${ws}/peers`,
-    { id: opts.aiPeer },
-    { tolerateConflict: true },
-  );
-  const aiPeerId = aiRes.json?.id ?? opts.aiPeer;
-  const sessionRes = await api(
-    opts,
-    "POST",
-    `/workspaces/${ws}/sessions`,
-    { id: IMPORT_SESSION },
-    { tolerateConflict: true },
-  );
-  const sessionId = sessionRes.json?.id ?? IMPORT_SESSION;
-
   let created = 0;
   let failed = 0;
+  let peerId;
+  let aiPeerId;
+  let sessionId;
+  try {
+    // Get-or-create: 409 means it already exists; the id we sent is the key.
+    await api(opts, "POST", "/workspaces", { id: opts.workspace }, { tolerateConflict: true });
+    const peerRes = await api(
+      opts,
+      "POST",
+      `/workspaces/${ws}/peers`,
+      { id: opts.peer },
+      { tolerateConflict: true },
+    );
+    peerId = peerRes.json?.id ?? opts.peer;
+    const aiRes = await api(
+      opts,
+      "POST",
+      `/workspaces/${ws}/peers`,
+      { id: opts.aiPeer },
+      { tolerateConflict: true },
+    );
+    aiPeerId = aiRes.json?.id ?? opts.aiPeer;
+    const sessionRes = await api(
+      opts,
+      "POST",
+      `/workspaces/${ws}/sessions`,
+      { id: IMPORT_SESSION },
+      { tolerateConflict: true },
+    );
+    sessionId = sessionRes.json?.id ?? IMPORT_SESSION;
+  } catch (err) {
+    // The summary line is this script's contract; print it even when the
+    // setup phase itself failed, then exit non-zero.
+    console.error(`error: ${err.message}`);
+    console.log(`created 0, skipped ${skipped}, failed ${todo.length}`);
+    process.exitCode = 1;
+    return;
+  }
   for (let i = 0; i < todo.length; i += BATCH_SIZE) {
     const batch = todo.slice(i, i + BATCH_SIZE);
     try {
