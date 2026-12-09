@@ -3,6 +3,7 @@
 # Nothing in this repo references a specific inference endpoint.
 litellm_settings:
   drop_params: true
+  callbacks: ["langfuse_otel"]
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

@@ -19,3 +19,16 @@
         siteMonitor: http://hermes:9119/
         username: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_USERNAME}}"
         password: "{{HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}}"
+- Observability:
+    - Langfuse:
+        icon: mdi-chart-timeline-variant
+        href: /langfuse
+        description: LLM tracing and observability · its own login
+        widget:
+          type: customapi
+          url: http://langfuse-web:3000/langfuse/api/public/health
+          mappings:
+            - field: status
+              label: status
+            - field: version
+              label: version

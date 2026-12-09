@@ -71,6 +71,7 @@ start.
 
 ## Config file
 
-`litellm/config.yaml` is bootstrap-only (master key, database URL, the two login settings); a
+`litellm/config.yaml` is bootstrap-only (master key, database URL, the two login settings,
+and the `langfuse_otel` observability callback — see [langfuse.md](langfuse.md)); a
 `model_list` stays out of the repo by design. After editing it: `docker compose restart litellm`
 (bind mounts aren't noticed by `up -d`).

@@ -1,12 +1,13 @@
 # homelab
 
-A local homelab LLM/VLM inference setup. It uses LiteLLM for model management, with the option to add api keys from any inference endpoints (local or cloud) and can be exposed to the internet via Tailscale Funnel (optional). This setup includes a reverse proxy via caddy which connects a dashboard with user login, LiteLLM and a Hermes agent gateway under the same base url. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.  
+A local homelab LLM/VLM inference setup. It uses LiteLLM for model management, with the option to add api keys from any inference endpoints (local or cloud) and can be exposed to the internet via Tailscale Funnel (optional). This setup includes a reverse proxy via caddy which connects a dashboard with user login, LiteLLM, Langfuse observability, and a Hermes agent gateway under the same base url. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.  
 
 ```text
 internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
                                                         ├─ /            homepage      (login page)
                                                         ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
                                                         ├─ /hermes/     Hermes Agent gateway (its own login)
+                                                        ├─ /langfuse    Langfuse observability (its own login)
                                                         └─ /auth/       login + session cookie service
 ```
 
@@ -24,6 +25,7 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
 | hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via Honcho |
 | honcho + honcho-deriver + honcho-db | docker | 8000 (loopback) | Self-hosted [Honcho](https://github.com/plastic-labs/honcho) memory server for hermes; all models served through LiteLLM |
+| [langfuse](docs/langfuse.md) (`web`, `worker`, `db`, `clickhouse`, `redis`, `minio`) | docker | 3001 (loopback) | Self-hosted [Langfuse](https://langfuse.com) observability at `/langfuse`; traces exported from LiteLLM via `langfuse_otel` |
 
 
 ## Getting Started
@@ -56,9 +58,13 @@ Prerequisites: docker with the compose plugin.
    | `HONCHO_MODEL` | Honcho's generation model; a LiteLLM chat model with tool calling | one of your LiteLLM models |
    | `HONCHO_EMBEDDING_MODEL` / `HONCHO_EMBEDDING_DIMENSIONS` | Honcho's embedding model and its vector dimensions | `Qwen3-Embedding-0.6B` / `1024` |
    | `HONCHO_PEER_NAME` | your peer name in Honcho; how hermes files memories about you | your name |
+   | `LANGFUSE_DB_PASSWORD` / `LANGFUSE_CLICKHOUSE_PASSWORD` / `LANGFUSE_REDIS_AUTH` / `LANGFUSE_MINIO_PASSWORD` | passwords for Langfuse's backing stores | `openssl rand -hex 16` |
+   | `LANGFUSE_NEXTAUTH_SECRET` / `LANGFUSE_SALT` / `LANGFUSE_ENCRYPTION_KEY` | Langfuse session secret, API key salt, and 32-byte DB encryption key (never rotate salt or encryption key after first start) | `openssl rand -hex 32` |
+   | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | Langfuse project keys seeded on first boot and read by LiteLLM | `pk-lf-` / `sk-lf-` + `openssl rand -hex 16` |
+   | `LANGFUSE_INIT_USER_EMAIL` / `LANGFUSE_INIT_USER_PASSWORD` | Langfuse admin login at `/langfuse` | `admin@homelab.local` / `openssl rand -hex 16` |
 
    Optional values (publishing port, session TTL, hermes model pinning, the Claude Code
-   classifier) are commented in `.env.example`.
+   classifier, `LANGFUSE_URL` for HTTPS publishing) are commented in `.env.example`.
 
 3. **Install** — Afterwards, run `./install.sh` to set up the core services. 
 
@@ -100,6 +106,7 @@ The setup includes a Hermes agent gateway with self-hosted Honcho memory (all mo
 | [docs/litellm.md](docs/litellm.md) | first UI login, adding models/endpoints, API and keys |
 | [docs/hermes.md](docs/hermes.md) | agent gateway: login, models, operations |
 | [docs/honcho.md](docs/honcho.md) | self-hosted Honcho memory: services, models, migration, troubleshooting |
+| [docs/langfuse.md](docs/langfuse.md) | self-hosted Langfuse observability: subpath build, headless init, LiteLLM OTel wiring |
 | [docs/claude-code.md](docs/claude-code.md) | Claude Code against LiteLLM + auto-mode classifier |
 | [docs/upgrading.md](docs/upgrading.md) | migrating a machine from the old `morgoth` name |
 | [docs/snapshot.md](docs/snapshot.md) | backing up and restoring the docker volumes |

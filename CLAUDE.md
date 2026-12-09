@@ -37,7 +37,9 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 - Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
   `docker compose restart <svc>`; `up -d` won't notice.
 - Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,
-  `homelab-hermes-data`, `homelab-honcho-pgdata`) so a project or directory
+  `homelab-hermes-data`, `homelab-honcho-pgdata`, `homelab-langfuse-pgdata`,
+  `homelab-langfuse-clickhouse-data`, `homelab-langfuse-clickhouse-logs`,
+  `homelab-langfuse-redis-data`, `homelab-langfuse-minio-data`) so a project or directory
   rename can never orphan data. Keep the pins.
 - Honcho memory runs as three compose services: `honcho` (the API, published
   loopback-only on `127.0.0.1:8000` for the migration script and troubleshooting),
@@ -56,6 +58,18 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
   crash-looping. `honcho/migrate-byterover.mjs` is the one-shot importer that moved
   the old ByteRover memories in; the old `./data/byterover/` tree stays on disk
   (gitignored) as an archive. Details: `docs/honcho.md`.
+- Langfuse observability runs as six compose services on `backend`: `langfuse-web` (published
+  loopback-only on `127.0.0.1:3001`, proxied by Caddy at `/langfuse` and `/langfuse/*` without
+  prefix stripping), `langfuse-worker`, `langfuse-db` (Postgres 17), `langfuse-clickhouse`,
+  `langfuse-redis`, and `langfuse-minio` (`cgr.dev/chainguard/minio`). `langfuse-web` is built
+  from the upstream git tag `v${LANGFUSE_VERSION:-4.95.0}` with `NEXT_PUBLIC_BASE_PATH=/langfuse`
+  and `NEXT_PUBLIC_SIGN_UP_DISABLED=true` because Next.js inlines `basePath` at build time;
+  `langfuse-worker` uses the matching prebuilt tag. Both `NEXT_PUBLIC_BASE_PATH` and
+  `AUTH_DISABLE_SIGNUP=true` are also set at runtime. Headless initialization (`LANGFUSE_INIT_*`)
+  seeds org `homelab`, project `litellm`, the admin user, and `LANGFUSE_PUBLIC_KEY` /
+  `LANGFUSE_SECRET_KEY`, which LiteLLM uses via `callbacks: ["langfuse_otel"]` against
+  `LANGFUSE_OTEL_HOST=http://langfuse-web:3000/langfuse`. `LANGFUSE_SALT` and
+  `LANGFUSE_ENCRYPTION_KEY` must never change once set. Details: `docs/langfuse.md`.
 
 ## Working here
 

@@ -19,7 +19,7 @@ fi
 # stripping CR (CRLF files) or surrounding quotes — all three let a half-configured
 # stack through a naive check.
 missing=""
-for v in WEB_USER WEB_PASSWORD AUTH_SECRET LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS HONCHO_DB_PASSWORD HONCHO_MODEL HONCHO_EMBEDDING_MODEL HONCHO_PEER_NAME; do
+for v in WEB_USER WEB_PASSWORD AUTH_SECRET LITELLM_MASTER_KEY LITELLM_SALT_KEY POSTGRES_PASSWORD HERMES_DASHBOARD_BASIC_AUTH_USERNAME HERMES_DASHBOARD_BASIC_AUTH_PASSWORD HOMEPAGE_ALLOWED_HOSTS HONCHO_DB_PASSWORD HONCHO_MODEL HONCHO_EMBEDDING_MODEL HONCHO_PEER_NAME LANGFUSE_DB_PASSWORD LANGFUSE_CLICKHOUSE_PASSWORD LANGFUSE_REDIS_AUTH LANGFUSE_MINIO_PASSWORD LANGFUSE_NEXTAUTH_SECRET LANGFUSE_SALT LANGFUSE_ENCRYPTION_KEY LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_INIT_USER_EMAIL LANGFUSE_INIT_USER_PASSWORD; do
   raw=$(grep -m1 "^${v}=" .env 2>/dev/null | tr -d '\r')
   val=${raw#*=}
   case "$val" in
@@ -41,5 +41,6 @@ echo
 echo "homelab   http://localhost:2023        (or your PUBLISH_PORT; sign in with WEB_USER/WEB_PASSWORD)"
 echo "litellm   http://localhost:2023/litellm/ui   (first login: see docs/litellm.md)"
 echo "hermes    http://localhost:2023/hermes/      (login: HERMES_DASHBOARD_BASIC_AUTH_* from .env)"
+echo "langfuse  http://localhost:2023/langfuse     (login: LANGFUSE_INIT_USER_* from .env)"
 echo
 echo "Models and endpoints are added in the LiteLLM UI — nothing is hardcoded here."
