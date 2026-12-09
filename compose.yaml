@@ -42,7 +42,7 @@ services:
     container_name: caddy
     networks: [backend]
     ports:
-      - "${PUBLISH_BIND:-127.0.0.1}:${PUBLISH_PORT:-2023}:2023" # loopback by default; PUBLISH_BIND in .env opens it to the LAN IP; tailscale funnel fronts it
+      - "127.0.0.1:${PUBLISH_PORT:-2023}:2023" # loopback-only; tailscale funnel fronts it
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - homelab-caddy-data:/data
