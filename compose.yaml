@@ -36,6 +36,58 @@ x-honcho-env: &honcho-env
   EMBEDDING_MODEL_CONFIG__OVERRIDES__BASE_URL: http://litellm:4000/litellm/v1
   EMBEDDING_VECTOR_DIMENSIONS: ${HONCHO_EMBEDDING_DIMENSIONS:-1024}
 
+# Shared environment and dependencies for langfuse-web and langfuse-worker.
+# Both services must run the same Langfuse release (LANGFUSE_VERSION).
+x-langfuse-depends-on: &langfuse-depends-on
+  langfuse-db:
+    condition: service_healthy
+  langfuse-clickhouse:
+    condition: service_healthy
+  langfuse-redis:
+    condition: service_healthy
+  langfuse-minio:
+    condition: service_healthy
+
+x-langfuse-env: &langfuse-env
+  HOSTNAME: 0.0.0.0
+  DATABASE_URL: postgresql://langfuse:${LANGFUSE_DB_PASSWORD:?set in .env}@langfuse-db:5432/langfuse
+  NEXTAUTH_URL: ${LANGFUSE_URL:-http://localhost:${PUBLISH_PORT:-2023}/langfuse}/api/auth
+  SALT: ${LANGFUSE_SALT:?set in .env}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?set in .env}
+  TELEMETRY_ENABLED: "false"
+  LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+  CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?set in .env}
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:?set in .env}
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:?set in .env}
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+  LANGFUSE_S3_BATCH_EXPORT_ENABLED: "false"
+  LANGFUSE_S3_BATCH_EXPORT_BUCKET: langfuse
+  LANGFUSE_S3_BATCH_EXPORT_PREFIX: exports/
+  LANGFUSE_S3_BATCH_EXPORT_REGION: auto
+  LANGFUSE_S3_BATCH_EXPORT_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_BATCH_EXPORT_EXTERNAL_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_BATCH_EXPORT_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_BATCH_EXPORT_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:?set in .env}
+  LANGFUSE_S3_BATCH_EXPORT_FORCE_PATH_STYLE: "true"
+  REDIS_HOST: langfuse-redis
+  REDIS_PORT: 6379
+  REDIS_AUTH: ${LANGFUSE_REDIS_AUTH:?set in .env}
+
 services:
   caddy:
     image: caddy:2-alpine
@@ -158,6 +210,9 @@ services:
       CLASSIFIER_MODEL: ${CLASSIFIER_MODEL:-}
       CLASSIFIER_API_BASE: ${CLASSIFIER_API_BASE:-}
       CLASSIFIER_API_KEY: ${CLASSIFIER_API_KEY:-}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?set in .env}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?set in .env}
+      LANGFUSE_OTEL_HOST: http://langfuse-web:3000/langfuse
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     depends_on:
@@ -348,6 +403,141 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  langfuse-db:
+    image: postgres:17-alpine
+    container_name: langfuse-db
+    networks: [backend]
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_DB_PASSWORD:?set in .env}
+      POSTGRES_DB: langfuse
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - homelab-langfuse-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langfuse"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  langfuse-clickhouse:
+    image: docker.io/clickhouse/clickhouse-server:26.3.62.3
+    container_name: langfuse-clickhouse
+    networks: [backend]
+    user: "101:101"
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:?set in .env}
+    volumes:
+      - homelab-langfuse-clickhouse-data:/var/lib/clickhouse
+      - homelab-langfuse-clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  langfuse-redis:
+    image: docker.io/redis:7-alpine
+    container_name: langfuse-redis
+    networks: [backend]
+    command:
+      - redis-server
+      - --requirepass
+      - ${LANGFUSE_REDIS_AUTH:?set in .env}
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - homelab-langfuse-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio
+    container_name: langfuse-minio
+    networks: [backend]
+    entrypoint: sh
+    # Create the 'langfuse' bucket before starting MinIO.
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:?set in .env}
+    volumes:
+      - homelab-langfuse-minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  langfuse-worker:
+    image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_VERSION:-4.95.0}
+    container_name: langfuse-worker
+    networks: [backend]
+    environment: *langfuse-env
+    depends_on:
+      <<: *langfuse-depends-on
+      langfuse-web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3030/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  langfuse-web:
+    # Built from upstream source because Next.js inlines NEXT_PUBLIC_BASE_PATH
+    # into static assets at build time; prebuilt Langfuse images only serve `/`.
+    # NEXT_IGNORE_BUILD_ERRORS skips redundant TypeScript checking on the pinned
+    # upstream release tag so the Next.js build fits comfortably in an 8 GiB VM.
+    build:
+      context: https://github.com/langfuse/langfuse.git#v${LANGFUSE_VERSION:-4.95.0}
+      dockerfile: web/Dockerfile
+      args:
+        NEXT_PUBLIC_BASE_PATH: /langfuse
+        NEXT_PUBLIC_SIGN_UP_DISABLED: "true"
+        NEXT_IGNORE_BUILD_ERRORS: "true"
+    image: homelab-langfuse-web:${LANGFUSE_VERSION:-4.95.0}
+    container_name: langfuse-web
+    networks: [backend]
+    ports:
+      - "127.0.0.1:3001:3000" # loopback-only; caddy proxies /langfuse to it
+    environment:
+      <<: *langfuse-env
+      NEXT_PUBLIC_BASE_PATH: /langfuse
+      NEXT_PUBLIC_SIGN_UP_DISABLED: "true"
+      AUTH_DISABLE_SIGNUP: "true"
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?set in .env}
+      LANGFUSE_INIT_ORG_ID: homelab
+      LANGFUSE_INIT_ORG_NAME: Homelab
+      LANGFUSE_INIT_PROJECT_ID: litellm
+      LANGFUSE_INIT_PROJECT_NAME: LiteLLM
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?set in .env}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?set in .env}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:?set in .env}
+      LANGFUSE_INIT_USER_NAME: ${WEB_USER:-admin}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?set in .env}
+    depends_on: *langfuse-depends-on
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/langfuse/api/public/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
+
 volumes:
   homelab-pgdata:
     name: homelab-pgdata
@@ -357,3 +547,13 @@ volumes:
     name: homelab-hermes-data
   homelab-honcho-pgdata:
     name: homelab-honcho-pgdata
+  homelab-langfuse-pgdata:
+    name: homelab-langfuse-pgdata
+  homelab-langfuse-clickhouse-data:
+    name: homelab-langfuse-clickhouse-data
+  homelab-langfuse-clickhouse-logs:
+    name: homelab-langfuse-clickhouse-logs
+  homelab-langfuse-redis-data:
+    name: homelab-langfuse-redis-data
+  homelab-langfuse-minio-data:
+    name: homelab-langfuse-minio-data

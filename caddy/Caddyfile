@@ -32,6 +32,12 @@ http://:2023 {
 		}
 	}
 
+	# Langfuse keeps its own login (built with NEXT_PUBLIC_BASE_PATH=/langfuse, so no prefix stripping)
+	@langfuse path /langfuse /langfuse/*
+	handle @langfuse {
+		reverse_proxy langfuse-web:3000
+	}
+
 	handle {
 		import login
 		reverse_proxy homepage:3000

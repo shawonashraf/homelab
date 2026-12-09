@@ -20,7 +20,7 @@ Rules:
 ```sh
 docker compose version                                                          # need the compose plugin (v2+)
 docker info >/dev/null && echo daemon-ok                                         # need a running docker daemon
-ss -ltn | awk '{print $4}' | grep -E ':(2023|2024|3000|4000|5432|9119)$'        # must print nothing
+ss -ltn | awk '{print $4}' | grep -E ':(2023|2024|3000|3001|4000|5432|8000|9119)$'        # must print nothing
 ```
 
 If a port is taken, find the owner with `ss -ltnp` and tell the operator before changing any port. Port changes must
@@ -82,6 +82,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9119/    # 302 (hermes
 curl -s -H 'Content-Type: application/json' \
   -d '{"provider":"basic","username":"'$HERMES_DASHBOARD_BASIC_AUTH_USERNAME'","password":"'$HERMES_DASHBOARD_BASIC_AUTH_PASSWORD'","next":"/"}' \
   http://127.0.0.1:9119/auth/password-login     # {"ok":true,"next":"/"}
+curl -s http://127.0.0.1:2023/langfuse/api/public/health   # {"status":"OK","version":"..."}
 ```
 
 ## 7. LiteLLM UI account, then lock the env login
@@ -113,15 +114,16 @@ curl -s http://127.0.0.1:4000/litellm/v1/models -H "Authorization: Bearer $LITEL
 - Tailscale Funnel: the operator runs `sudo tailscale funnel --bg 2023`, then `tailscale funnel status` must show
   `/ proxy http://127.0.0.1:2023`. Verify from outside the machine if possible:
   `curl -s -o /dev/null -w '%{http_code}\n' https://<host>/` → `302`.
-- When publishing, set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname (keep the local entries), then
-  `docker compose up -d homepage`.
+- When publishing, set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname (keep the local entries)
+  and set `LANGFUSE_URL=https://<host>/langfuse`, then
+  `docker compose up -d homepage langfuse-web langfuse-worker`.
 
 ## 10. Hand-off
 
 Report to the operator, without secret values:
 
-- URLs: the public host, and locally `http://localhost:2023`; the LiteLLM API base `/litellm/v1`; hermes at `/hermes/`.
-- Where credentials live: `.env` (login page user/password, master key, hermes dashboard login).
+- URLs: the public host, and locally `http://localhost:2023`; the LiteLLM API base `/litellm/v1`; hermes at `/hermes/`; langfuse at `/langfuse`.
+- Where credentials live: `.env` (login page user/password, master key, hermes dashboard login, langfuse admin login & API keys).
 - How to add models: the LiteLLM UI at `/litellm/ui`; they are stored in the database.
 - How to restart things: `docker compose up -d`, or `docker compose restart <svc>` after editing a bind-mounted config.
 - Anything you could not verify, named explicitly.
