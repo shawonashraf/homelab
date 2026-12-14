@@ -25,17 +25,20 @@ The binary is then at `target/release/homelab-snapshot`.
 
 ## Taking snapshots
 
-Point the tool at a folder it may write to, and it writes one timestamped archive
-per volume:
+Point the tool at a folder it may write to, and it archives each volume into a
+timestamped parent folder `homelab_bk_<YYYYMMDD-HHMMSS>/`, compresses that
+folder into a single bundle `homelab_bk_<YYYYMMDD-HHMMSS>.tar.gz`, and removes
+the uncompressed folder:
 
 ```sh
 homelab-snapshot snapshot --dest /path/to/backup-folder
 ```
 
-Each archive is named `<volume>-<YYYYMMDD-HHMMSS>.tar.gz` in UTC. The destination
-folder can also come from the `SNAPSHOT_DIR` environment variable, and the tool
-creates the folder if it does not exist. To snapshot only some volumes, name them
-after the subcommand:
+Inside `homelab_bk_<YYYYMMDD-HHMMSS>.tar.gz` (timestamps in UTC), each volume
+is stored as `homelab_bk_<YYYYMMDD-HHMMSS>/<volume>-<YYYYMMDD-HHMMSS>.tar.gz`.
+The destination folder can also come from the `SNAPSHOT_DIR` environment
+variable, and the tool creates the folder if it does not exist. To snapshot
+only some volumes, name them after the subcommand:
 
 ```sh
 homelab-snapshot snapshot --dest /path/to/backup-folder homelab-pgdata homelab-hermes-data
@@ -54,10 +57,13 @@ docker compose up -d
 
 ## Restoring from a snapshot
 
-Restoring replaces the entire contents of a volume with the contents of one archive:
+Restoring replaces the entire contents of a volume with the contents of an
+archive. You can pass either a bundled snapshot (`homelab_bk_<timestamp>.tar.gz`,
+from which the matching volume archive is extracted automatically) or an
+individual volume archive (`<volume>-<timestamp>.tar.gz`):
 
 ```sh
-homelab-snapshot restore --dest /path/to/backup-folder homelab-pgdata-20261207-101347.tar.gz homelab-pgdata
+homelab-snapshot restore --dest /path/to/backup-folder homelab_bk_20261207-101347.tar.gz homelab-pgdata
 ```
 
 The archive may be given as a full path, a path relative to the current directory,
