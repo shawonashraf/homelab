@@ -1,8 +1,16 @@
 # Single door for every service. Caddy listens on :2023 inside the container;
 # compose publishes it loopback-only (host port from PUBLISH_PORT). Tailscale
-# Funnel terminates TLS in front.
+# Serve/Funnel terminates TLS in front.
 #
 # Upstreams are compose service names (containers on the backend network).
+
+# Trust X-Forwarded-* headers from the local TLS terminator (arriving via the
+# Docker bridge). Safe because :2023 is published loopback-only on the host.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
 
 # Login page + session cookie, served by the homelab-auth container (see /auth/login, /auth/logout)
 (login) {
