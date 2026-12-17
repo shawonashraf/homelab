@@ -38,7 +38,7 @@ mkdir -p hermes_wd
 docker compose up -d --build
 
 echo
-echo "homelab   http://localhost:2023        (or http://<lan-ip>:2023; sign in with WEB_USER/WEB_PASSWORD)"
+echo "homelab   http://localhost:2023        (or your PUBLISH_PORT; sign in with WEB_USER/WEB_PASSWORD)"
 echo "litellm   http://localhost:2023/litellm/ui   (first login: see docs/litellm.md)"
 echo "hermes    http://localhost:2023/hermes/      (login: HERMES_DASHBOARD_BASIC_AUTH_* from .env)"
 echo

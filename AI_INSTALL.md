@@ -11,8 +11,8 @@ Rules:
 
 ## 1. Ask the operator
 
-1. What LAN IP or mDNS hostname(s) will other devices on the home network use to reach this
-   machine (e.g. `192.168.1.50` / `mybox.local`)? These go into `HOMEPAGE_ALLOWED_HOSTS`.
+1. Will this be published to the internet, and how? (Tailscale Funnel is what the Caddyfile assumes; anything that
+   terminates TLS and forwards to `127.0.0.1:2023` works.) What hostname?
 2. What should the login page user (`WEB_USER`) be?
 
 ## 2. Check the machine
@@ -27,11 +27,10 @@ If a port is taken, find the owner with `ss -ltnp` and tell the operator before 
 be made in all of: `compose.yaml` (the published mappings) and `PUBLISH_PORT` in `.env`. `caddy/Caddyfile` binds
 `:2023` in-container and only changes if that changes.
 
-Nothing needs Docker Desktop's host networking feature: caddy publishes `0.0.0.0:2023` for the LAN and every other
-service publishes loopback-only ports. If the containers are up but `127.0.0.1:2023` refuses connections from the host,
-check the published mapping (`docker compose ps caddy`), check nothing else holds the port (`ss -ltnp | grep 2023`),
-then verify inside the container (`docker exec caddy wget -S -qO /dev/null http://127.0.0.1:2023/auth/login`) and flag
-it in your report.
+Nothing needs Docker Desktop's host networking feature: caddy and homepage publish loopback-only ports. If the
+containers are up but `127.0.0.1:2023` refuses connections from the host, check the published mapping
+(`docker compose ps caddy`), check nothing else holds the port (`ss -ltnp | grep 2023`), then verify inside the
+container (`docker exec caddy wget -S -qO /dev/null http://127.0.0.1:2023/auth/login`) and flag it in your report.
 
 ## 3. Clone
 
@@ -51,8 +50,8 @@ overwrite an existing `.env`. If you already ran `./install.sh` and it created a
 that file first.
 
 Fill every REQUIRED variable. Generate secrets with `openssl rand -hex 32` and passwords with `openssl rand -hex 16`.
-Keep `HOMEPAGE_ALLOWED_HOSTS` at its local-only default, or add the LAN IP and `<hostname>.local:2023` from step 1
-(entries are exact `host:port` matches with lowercase hostnames; if `PUBLISH_PORT` changed, use that port). The
+Keep `HOMEPAGE_ALLOWED_HOSTS` at its local-only default, or set it to the public hostname from step 1 (entries are
+exact `host:port` matches; if `PUBLISH_PORT` changed, use that port). The
 `HERMES_DASHBOARD_BASIC_AUTH_*` values are the hermes dashboard login — the dashboard refuses to start without them.
 `install.sh` refuses to start when any required value is missing or empty: a deleted line, a CRLF-truncated value, and
 `VAR=""` all count as empty, so there is nothing to double-check by hand.
@@ -109,18 +108,19 @@ API with the master key, then verify:
 curl -s http://127.0.0.1:4000/litellm/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"
 ```
 
-## 9. LAN access
+## 9. Publish
 
-- Make sure `HOMEPAGE_ALLOWED_HOSTS` in `.env` includes this machine's LAN IP and/or `<hostname>.local:2023`
-  (keeping `localhost:2023,127.0.0.1:2023`), then `docker compose up -d homepage`.
-- Verify from the LAN address (and from another device on the home network if available):
-  `curl -s -o /dev/null -w '%{http_code}\n' http://<lan-ip>:2023/` → `302`.
+- Tailscale Funnel: the operator runs `sudo tailscale funnel --bg 2023`, then `tailscale funnel status` must show
+  `/ proxy http://127.0.0.1:2023`. Verify from outside the machine if possible:
+  `curl -s -o /dev/null -w '%{http_code}\n' https://<host>/` → `302`.
+- When publishing, set `HOMEPAGE_ALLOWED_HOSTS` to the public hostname (keep the local entries), then
+  `docker compose up -d homepage`.
 
 ## 10. Hand-off
 
 Report to the operator, without secret values:
 
-- URLs: the LAN URL (`http://<lan-ip>:2023` / `http://<hostname>.local:2023`), and locally `http://localhost:2023`; the LiteLLM API base `/litellm/v1`; hermes at `/hermes/`.
+- URLs: the public host, and locally `http://localhost:2023`; the LiteLLM API base `/litellm/v1`; hermes at `/hermes/`.
 - Where credentials live: `.env` (login page user/password, master key, hermes dashboard login).
 - How to add models: the LiteLLM UI at `/litellm/ui`; they are stored in the database.
 - How to restart things: `docker compose up -d`, or `docker compose restart <svc>` after editing a bind-mounted config.
