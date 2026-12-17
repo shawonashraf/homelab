@@ -106,4 +106,4 @@ The setup includes a Hermes agent gateway with self-hosted Honcho memory (all mo
 | [docs/snapshot.md](docs/snapshot.md) | backing up and restoring the docker volumes |
 | [docs/security.md](docs/security.md) | security notes |
 | [AI_INSTALL.md](AI_INSTALL.md) | agent-driven installation guide |
-| [CLAUDE.md](CLAUDE.md) | non-obvious decisions, for coding agents |
+| [AGENTS.md](AGENTS.md) | non-obvious decisions, for coding agents |
