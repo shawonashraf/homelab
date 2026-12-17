@@ -2,7 +2,8 @@
 # inside the container; compose publishes it on 0.0.0.0:${PUBLISH_PORT:-2023}
 # over plain HTTP while all backend services stay loopback-only.
 #
-# Upstreams are compose service names (containers on the backend network).
+# Upstreams are compose service names (containers on the backend network) or
+# host.docker.internal (local host processes like oMLX on :2026).
 
 # Login page + session cookie, served by the homelab-auth container (see /auth/login, /auth/logout)
 (login) {
@@ -19,6 +20,12 @@ http://:2023 {
 	# LiteLLM keeps its own keys and UI login (SERVER_ROOT_PATH=/litellm, so no prefix stripping)
 	handle /litellm/* {
 		reverse_proxy litellm:4000
+	}
+
+	# oMLX admin dashboard keeps its own API-key login (hardcodes /admin/... paths, so no prefix stripping; /v1/* stays off Caddy)
+	@omlx_admin path /admin /admin/*
+	handle @omlx_admin {
+		reverse_proxy host.docker.internal:2026
 	}
 
 	# Hermes gateway keeps its own login; it rewrites its asset URLs from X-Forwarded-Prefix

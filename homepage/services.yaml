@@ -11,6 +11,20 @@
               label: proxy
             - field: db
               label: db
+    - oMLX:
+        icon: mdi-chip
+        href: /admin
+        description: Local MLX inference dashboard · API key login
+        widget:
+          type: customapi
+          url: http://host.docker.internal:2026/health
+          mappings:
+            - field: status
+              label: status
+            - field: engine_pool.loaded_count
+              label: loaded
+            - field: engine_pool.model_count
+              label: models
 - Agents:
     - Hermes:
         icon: mdi-robot

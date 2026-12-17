@@ -6,6 +6,7 @@ A local homelab LLM/VLM inference setup for your home network. It uses LiteLLM f
 home LAN ── http://<lan-host>:2023 ──> caddy 0.0.0.0:2023
                                         ├─ /            homepage      (login page)
                                         ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
+                                        ├─ /admin       oMLX admin dashboard (its own API key)
                                         ├─ /hermes/     Hermes Agent gateway (its own login)
                                         └─ /auth/       login + session cookie service
 ```
