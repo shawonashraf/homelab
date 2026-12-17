@@ -1,26 +1,27 @@
 # homelab
 
-A local homelab LLM/VLM inference setup. It uses LiteLLM for model management, with the option to add api keys from any inference endpoints (local or cloud) and can be exposed to the internet via Tailscale Funnel (optional). This setup includes a reverse proxy via caddy which connects a dashboard with user login, LiteLLM and a Hermes agent gateway under the same base url. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.  
+A local homelab LLM/VLM inference setup for your home network. It uses LiteLLM for model management, with the option to add API keys from any inference endpoints (local or cloud). This setup includes a Caddy reverse proxy that connects a dashboard with user login, LiteLLM, and a Hermes agent gateway under one LAN-accessible address. The complete setup (except inference endpoints, depending on how you choose to use or set them up) is containerised.
 
 ```text
-internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
-                                                        ├─ /            homepage      (login page)
-                                                        ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
-                                                        ├─ /hermes/     Hermes Agent gateway (its own login)
-                                                        └─ /auth/       login + session cookie service
+home LAN ── http://<lan-host>:2023 ──> caddy 0.0.0.0:2023
+                                        ├─ /            homepage      (login page)
+                                        ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
+                                        ├─ /hermes/     Hermes Agent gateway (its own login)
+                                        └─ /auth/       login + session cookie service
 ```
 
 >[!NOTE]
-> Every service runs on a bridge network and talks by compose service DNS names; caddy and homepage publish
-> loopback-only ports (caddy is the door — tailscale funnel fronts it). `0.0.0.0` is not bound to any service.
+> Every service runs on a bridge network and talks by compose service DNS names. Caddy is the sole
+> LAN-facing door (`0.0.0.0:2023`, plain HTTP on your home network); every other published port stays
+> loopback-only (`127.0.0.1`).
 
 ## Services
 
 | Service | Runs as | Port | Notes |
 | --- | --- | --- | --- |
-| [caddy](caddy/Caddyfile) | docker | 2023 | path routing, `forward_auth` to the login service |
+| [caddy](caddy/Caddyfile) | docker | 2023 (LAN) | single LAN-facing door; path routing, `forward_auth` to the login service |
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
-| [homepage](homepage/) | docker | 3000 | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
+| [homepage](homepage/) | docker | 3000 (loopback) | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
 | hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via Honcho |
 | honcho + honcho-deriver + honcho-db | docker | 8000 (loopback) | Self-hosted [Honcho](https://github.com/plastic-labs/honcho) memory server for hermes; all models served through LiteLLM |
@@ -51,7 +52,7 @@ Prerequisites: docker with the compose plugin.
    | `LITELLM_SALT_KEY` | encrypts keys stored in LiteLLM's DB — never change after first start | `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | LiteLLM's database | `openssl rand -hex 16` |
    | `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` | hermes dashboard login | any username / `openssl rand -hex 16` |
-   | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023` for local-only; add your public hostname when publishing |
+   | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023`; add your LAN IP / `<hostname>.local:2023` for other home devices |
    | `HONCHO_DB_PASSWORD` | the Honcho memory database | `openssl rand -hex 16` |
    | `HONCHO_MODEL` | Honcho's generation model; a LiteLLM chat model with tool calling | one of your LiteLLM models |
    | `HONCHO_EMBEDDING_MODEL` / `HONCHO_EMBEDDING_DIMENSIONS` | Honcho's embedding model and its vector dimensions | `Qwen3-Embedding-0.6B` / `1024` |
@@ -64,7 +65,7 @@ Prerequisites: docker with the compose plugin.
 
 
 
-4. **Sign in** — open `http://localhost:2023` and sign in with `WEB_USER` / `WEB_PASSWORD`. If you would like to publish via tailscale funnels, set the `PUBLISH_PORT` value in your `.env` and then run: `sudo tailscale funnel --bg $PUBLISH_PORT`. Alternatively you can also mention the port number in `sudo tailscale funnel --bg port`.
+4. **Sign in** — open `http://localhost:2023` on the host, or `http://<lan-ip>:2023` (or `http://<hostname>.local:2023`) from any device on your home network, and sign in with `WEB_USER` / `WEB_PASSWORD`. Make sure each LAN `host:port` you use is listed in `HOMEPAGE_ALLOWED_HOSTS` in `.env` (using lowercase hostnames).
 
 5. **Create your LiteLLM account** (one-time) — the proxy UI is locked until a database admin
    exists: briefly allow env login, sign in as `admin` with the master key, create your user,

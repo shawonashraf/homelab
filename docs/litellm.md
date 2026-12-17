@@ -5,7 +5,7 @@ The proxy at the heart of the stack, speaking both client-facing protocols: Open
 (`/litellm/v1/messages` — what Claude Code uses, streaming and tool use included). The
 `openai/`-style provider names in a model entry describe the *backend*, not the client: any
 model added in the UI is reachable through either API. Its base path is `/litellm/v1`
-everywhere: through caddy at `https://<your host>/litellm/v1`, or locally at
+everywhere: through caddy at `http://<lan-host>:2023/litellm/v1`, or locally at
 `http://localhost:4000/litellm/v1` (`SERVER_ROOT_PATH=/litellm` applies on :4000 directly too).
 Models, endpoints, virtual keys, logs and spend live in its postgres database
 (`STORE_MODEL_IN_DB`), managed in the UI at `/litellm/ui`.

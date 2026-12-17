@@ -5,8 +5,9 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 ## Facts that are not obvious from the files
 
 - Network layout: every service is on the `backend` bridge, talking by compose service DNS names; caddy
-  publishes `127.0.0.1:${PUBLISH_PORT:-2023}` mapped to `:2023` in-container (the door; tailscale funnel
-  fronts it) and homepage publishes `127.0.0.1:3000`. Nothing host-facing binds `0.0.0.0`. Do not return
+  publishes `0.0.0.0:${PUBLISH_PORT:-2023}` mapped to `:2023` in-container (the sole LAN-facing door,
+  plain HTTP on the home network) and every other published port (`homepage` :3000, `auth` :2024,
+  `litellm` :4000, `hermes` :9119, `honcho` :8000) stays loopback-only (`127.0.0.1`). Do not return
   caddy or homepage to `network_mode: host`: Docker Desktop's host networking failed silently on
   2026-12-07 (front door dead, internal healthchecks green).
 - Models live in LiteLLM's postgres database (`STORE_MODEL_IN_DB`), added through `/litellm/ui`.
@@ -19,8 +20,9 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
 - LiteLLM env-credential login is disabled on purpose. The only UI login is the admin account in
   the database. Do not add `UI_USERNAME` / `UI_PASSWORD` back.
 - Caddy (`caddy/Caddyfile`) listens on `:2023` inside the container; `PUBLISH_PORT` in `.env` maps the
-  loopback-only host port. It is the only port exposed by Tailscale Funnel. Caddy's admin API (`:2019`)
-  is container-internal and not published.
+  LAN-facing host port (`0.0.0.0`). `trusted_proxies` is intentionally not set because Caddy is directly
+  on the LAN with no reverse proxy or TLS terminator in front of it. Caddy's admin API (`:2019`) is
+  container-internal and not published.
 - Login = `homelab-auth` (Rust, `services/auth`, container `auth`, loopback :2024) via caddy
   `forward_auth`. The `(login)` snippet is imported only by the catch-all `/` handler that proxies
   to homepage. `/hermes/` uses `route { uri strip_prefix /hermes; reverse_proxy }` with
