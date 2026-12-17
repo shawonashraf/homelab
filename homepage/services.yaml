@@ -13,7 +13,7 @@
               label: db
     - oMLX:
         icon: mdi-chip
-        href: /admin
+        href: /omlx
         description: Local MLX inference dashboard · API key login
         widget:
           type: customapi

@@ -34,10 +34,11 @@ Front door + LiteLLM proxy + dashboard for a self-hosted LLM box. Read README.md
   own tokens. Its LiteLLM base URL includes the `/litellm` root path.
 - LiteLLM uses `SERVER_ROOT_PATH=/litellm`; its API is `/litellm/v1` everywhere, including on :4000
   directly.
-- oMLX runs on the host at `127.0.0.1:2026`. Caddy proxies `/admin` and `/admin/*` directly to
-  `host.docker.internal:2026` without prefix stripping (oMLX hardcodes `/admin/...` in its HTML/JS
-  and ignores `X-Forwarded-Prefix`) and without `import login` (secured by oMLX's own API-key
-  login). oMLX's `/v1/*` API is intentionally not proxied through Caddy.
+- oMLX runs on the host at `127.0.0.1:2026`. Caddy (`caddy/Dockerfile` adds `replace-response`)
+  proxies `/omlx` and `/omlx/*` to `host.docker.internal:2026/admin...` without `import login`
+  (secured by oMLX's own API-key login), rewriting `/admin` references to `/omlx` in HTML/JS/CSS
+  responses and `Location` headers since oMLX hardcodes `/admin/...` and ignores
+  `X-Forwarded-Prefix`. oMLX's `/v1/*` API is intentionally not proxied through Caddy.
 - Bind-mounted configs (`litellm/config.yaml`, `caddy/Caddyfile`) need
   `docker compose restart <svc>`; `up -d` won't notice.
 - Compose volumes are pinned with explicit `name:` (`homelab-pgdata`, `homelab-caddy-data`,

@@ -6,7 +6,7 @@ A local homelab LLM/VLM inference setup for your personal use. It uses LiteLLM f
 internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2023
                                                         ├─ /            homepage      (login page)
                                                         ├─ /litellm/    LiteLLM API + UI (its own keys / accounts)
-                                                        ├─ /admin       oMLX admin dashboard (its own API key)
+                                                        ├─ /omlx        oMLX admin dashboard (its own API key)
                                                         ├─ /hermes/     Hermes Agent gateway (its own login)
                                                         └─ /auth/       login + session cookie service
 ```

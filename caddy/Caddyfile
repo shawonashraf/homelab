@@ -8,6 +8,7 @@
 # Trust X-Forwarded-* headers from the local TLS terminator (arriving via the
 # Docker bridge). Safe because :2023 is published loopback-only on the host.
 {
+	order replace after encode
 	servers {
 		trusted_proxies static private_ranges
 	}
@@ -30,10 +31,30 @@ http://:2023 {
 		reverse_proxy litellm:4000
 	}
 
-	# oMLX admin dashboard keeps its own API-key login (hardcodes /admin/... paths, so no prefix stripping; /v1/* stays off Caddy)
-	@omlx_admin path /admin /admin/*
-	handle @omlx_admin {
-		reverse_proxy host.docker.internal:2026
+	# oMLX admin dashboard keeps its own API-key login. oMLX hardcodes /admin/...
+	# in its HTML/JS and ignores X-Forwarded-Prefix, so we map /omlx -> /admin
+	# inbound and rewrite /admin references back to /omlx in HTML/JS/CSS responses
+	# and Location headers; /v1/* stays off Caddy.
+	@omlx path /omlx /omlx/*
+	handle @omlx {
+		route {
+			uri path_regexp ^/omlx(/|$) /admin$1
+			replace {
+				match {
+					header Content-Type text/html*
+					header Content-Type text/css*
+					header Content-Type application/javascript*
+					header Content-Type text/javascript*
+				}
+				/admin/ /omlx/
+				"'/admin'" "'/omlx'"
+				"\"/admin\"" "\"/omlx\""
+			}
+			reverse_proxy host.docker.internal:2026 {
+				header_up Accept-Encoding identity
+				header_down Location ^/admin(/|$) /omlx$1
+			}
+		}
 	}
 
 	# Hermes gateway keeps its own login; it rewrites its asset URLs from X-Forwarded-Prefix

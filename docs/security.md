@@ -3,7 +3,7 @@
 - The login page has a one-second delay on failed attempts but no lockout — use a long random
   password. Sessions last 30 days (`AUTH_TTL_SECONDS`); rotating `AUTH_SECRET` logs everyone out.
 - Every host-facing port binds loopback only; publish through your TLS terminator, never by
-  rebinding services. Services with their own auth (LiteLLM, oMLX admin at `/admin`, Hermes) stay
+  rebinding services. Services with their own auth (LiteLLM, oMLX admin at `/omlx`, Hermes) stay
   outside the login page; oMLX's `/v1/*` inference API stays loopback-only and off Caddy.
 - The dashboard enforces a Host-header allowlist (`HOMEPAGE_ALLOWED_HOSTS`): a request whose
   `Host` is not on the list gets a 400, which blocks DNS-rebinding attempts against your local

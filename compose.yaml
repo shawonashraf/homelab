@@ -38,7 +38,10 @@ x-honcho-env: &honcho-env
 
 services:
   caddy:
-    image: caddy:2-alpine
+    build:
+      context: ./caddy
+      dockerfile: Dockerfile
+    image: homelab-caddy:latest
     container_name: caddy
     networks: [backend]
     ports:
