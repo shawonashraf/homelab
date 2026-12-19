@@ -116,10 +116,6 @@ services:
         set -e
         cp /app/config.yaml /tmp/litellm-config.yaml
         if [ -n "$$CLASSIFIER_MODEL" ]; then
-          if [ -z "$$CLASSIFIER_API_BASE" ]; then
-            echo "litellm: CLASSIFIER_MODEL is set but CLASSIFIER_API_BASE is empty" >&2
-            exit 1
-          fi
           # Native safeguards classifier (litellm reads general_settings verbatim,
           # so the name is injected here — model names stay out of the repo files).
           # This is the decision model Claude Code's auto-mode dangerous_tool_use
@@ -134,7 +130,8 @@ services:
         text = text.replace(needle, needle + "  safeguards_classifier_model: " + os.environ["CLASSIFIER_MODEL"] + "\n", 1)
         path.write_text(text)
         PY
-          cat >> /tmp/litellm-config.yaml <<EOF
+          if [ -n "$$CLASSIFIER_API_BASE" ]; then
+            cat >> /tmp/litellm-config.yaml <<EOF
 
         model_list:
           - model_name: $$CLASSIFIER_MODEL
@@ -147,6 +144,10 @@ services:
               api_base: $$CLASSIFIER_API_BASE
               api_key: os.environ/CLASSIFIER_API_KEY
         EOF
+          elif [ -n "$$CLASSIFIER_API_KEY" ]; then
+            echo "litellm: CLASSIFIER_API_KEY is set but CLASSIFIER_API_BASE is empty" >&2
+            exit 1
+          fi
         fi
         exec litellm --config /tmp/litellm-config.yaml --host 0.0.0.0 --port 4000
     environment:
