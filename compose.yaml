@@ -101,14 +101,18 @@ services:
     restart: unless-stopped
 
   litellm:
-    image: ghcr.io/berriai/litellm-database:main-stable
+    build:
+      context: ./litellm
+      dockerfile: Dockerfile
+    image: homelab-litellm:latest
     container_name: litellm
     networks: [backend]
     ports:
       - "127.0.0.1:4000:4000"
-    # The image's ENTRYPOINT (docker/prod_entrypoint.sh) just execs `litellm "$@"`
-    # (its ddtrace and admin-agent branches are inert here), so we override it to
-    # run the config wrapper and exec litellm ourselves.
+    # The image's ENTRYPOINT (docker-entrypoint.sh) just execs `litellm "$@"`
+    # for the default proxy component (when DATABASE_URL is set and USE_DDTRACE
+    # is unset), so we override it to run the config wrapper and exec litellm
+    # ourselves.
     entrypoint:
       - sh
       - -c

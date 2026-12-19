@@ -16,8 +16,10 @@ export CLAUDE_CODE_AUTO_MODE_MODEL=<classifier model>      # = CLASSIFIER_MODEL 
 Enable the classifier by setting `CLASSIFIER_MODEL` in `.env` and running
 `docker compose up -d litellm`. The entrypoint injects it as
 `general_settings.safeguards_classifier_model`, so LiteLLM classifies auto-mode
-`dangerous_tool_use` safeguard requests server-side with that model (LiteLLM ≥ 1.110.4);
-the inference endpoint itself needs no classifier protocol. If the model is already added
+`dangerous_tool_use` safeguard requests server-side with that model (either a
+chat model or a `decisions`-mode model such as Gemini Decision models via
+`/v1/decisions`); the inference endpoint itself needs no classifier protocol.
+If the model is already added
 in the LiteLLM UI, leave `CLASSIFIER_API_BASE` and `CLASSIFIER_API_KEY` unset so LiteLLM
 routes through the existing database deployment. Otherwise, set `CLASSIFIER_API_BASE` (and
 `CLASSIFIER_API_KEY` if needed) to seed the model through LiteLLM at startup (bare model
