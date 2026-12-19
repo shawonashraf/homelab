@@ -1,14 +1,35 @@
 # Hermes agent gateway
 
-The Hermes Agent gateway runs in compose (`nousresearch/hermes-agent`) and is proxied at
-`/hermes/`. It is deliberately not behind the main login page so its API clients keep working;
-the dashboard has its own login.
+The Hermes Agent gateway runs in compose (`nousresearch/hermes-agent`) and serves its unified
+gateway Webapp on port `9120`, proxied at `/hermes/` by Caddy. It is deliberately not behind the
+main login page so browser, desktop, and **Hermes Mobile** clients keep working; the Webapp has its
+own sign-in gate.
 
 ## Login
 
 `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD` from `.env`. The
-dashboard fails closed: compose refuses to interpolate without them, and anonymous requests are
-redirected to the login page.
+Webapp fails closed on its non-loopback bind: compose refuses to interpolate without them, and
+anonymous requests redirect to `/hermes/login`. A persistent token-signing secret
+(`dashboard.basic_auth.secret`) is generated once in the `homelab-hermes-data` volume (or supplied
+via `HERMES_DASHBOARD_BASIC_AUTH_SECRET` in `.env`) so browser and mobile sessions survive
+container restarts.
+
+Set `HERMES_WEBAPP_PUBLIC_URL` in `.env` (for example `https://<host>/hermes`) when publishing so
+the Webapp's Host/Origin allowlist and redirects match the external HTTPS URL. Startup also adds
+the container's `backend` Docker bridge subnet to `dashboard.trusted_proxies` so Caddy's
+`X-Forwarded-Proto` and `X-Forwarded-Prefix` headers are accepted.
+
+## Hermes Mobile app
+
+The gateway enables the Webapp listener on `:9120` and installs the official
+`hermes-mobile-app-connector` plugin (persisted in `homelab-hermes-data`) for device pairing and
+end-to-end encrypted push notifications:
+
+1. Install **Hermes Agent** by Nous Research from Google Play / the App Store.
+2. On the welcome screen, tap **Connect to a Self-Hosted Server** → **Direct**.
+3. Enter your full HTTPS URL (e.g. `https://<host>/hermes`, no port number).
+4. Sign in with your `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` credentials from `.env`.
+5. Optionally enable notifications in **Settings → Notifications → Instances → Set up notifications**.
 
 ## Models
 
@@ -34,6 +55,10 @@ Server details, the ByteRover memory migration runbook, and troubleshooting live
 
 ## Optional settings
 
+- `HERMES_WEBAPP_PUBLIC_URL` in `.env` sets `webapp.public_url` (e.g. `https://<host>/hermes`) so
+  the Webapp's Host/Origin guard and redirects match your public HTTPS URL.
+- `HERMES_DASHBOARD_BASIC_AUTH_SECRET` in `.env` overrides the auto-generated signing secret used
+  for basic-auth session tokens.
 - `EXA_API_KEY` in `.env` enables hermes's exa web-search backend; without it the gateway runs
   with the default backend.
 
@@ -41,7 +66,6 @@ Server details, the ByteRover memory migration runbook, and troubleshooting live
 
 - State lives in the `homelab-hermes-data` volume; artifacts in `./hermes_wd` (gitignored,
   mounted at `/workdirectory`).
-- Logs: `docker compose logs -f hermes`. The dashboard listens on `127.0.0.1:9119`.
-- The homepage tile monitors `http://127.0.0.1:9119/`. If it renders red, the tile's
-  `username`/`password` fields are likely inert for the redirect-based login — delete the
-  `siteMonitor`/`username`/`password` lines from `homepage/services.yaml` to keep a static link.
+- Logs: `docker compose logs -f hermes`. The gateway Webapp listens on `127.0.0.1:9120`.
+- Status: `docker exec hermes hermes webapp --status` and `curl -s http://127.0.0.1:9120/api/status`.
+- The homepage tile monitors `http://hermes:9120/api/status`.

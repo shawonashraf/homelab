@@ -62,7 +62,7 @@ chmod 600 .env
 
 echo "Created .env (permissions 600) with generated values. Logins:"
 echo "  login page:       $web_user  (WEB_PASSWORD in .env)"
-echo "  hermes dashboard: $hermes_user  (HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env)"
+echo "  hermes webapp:    $hermes_user  (HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in .env)"
 echo
 echo "  honcho: set HONCHO_MODEL in .env (a tool-calling chat model in LiteLLM), then ./install.sh"
 echo

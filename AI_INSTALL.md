@@ -20,7 +20,7 @@ Rules:
 ```sh
 docker compose version                                                          # need the compose plugin (v2+)
 docker info >/dev/null && echo daemon-ok                                         # need a running docker daemon
-ss -ltn | awk '{print $4}' | grep -E ':(2023|2024|3000|4000|5432|9119)$'        # must print nothing
+ss -ltn | awk '{print $4}' | grep -E ':(2023|2024|3000|4000|5432|9120)$'        # must print nothing
 ```
 
 If a port is taken, find the owner with `ss -ltnp` and tell the operator before changing any port. Port changes must
@@ -52,7 +52,7 @@ that file first.
 Fill every REQUIRED variable. Generate secrets with `openssl rand -hex 32` and passwords with `openssl rand -hex 16`.
 Keep `HOMEPAGE_ALLOWED_HOSTS` at its local-only default, or set it to the public hostname from step 1 (entries are
 exact `host:port` matches; if `PUBLISH_PORT` changed, use that port). The
-`HERMES_DASHBOARD_BASIC_AUTH_*` values are the hermes dashboard login — the dashboard refuses to start without them.
+`HERMES_DASHBOARD_BASIC_AUTH_*` values are the hermes gateway Webapp login — the Webapp fails closed without them.
 `install.sh` refuses to start when any required value is missing or empty: a deleted line, a CRLF-truncated value, and
 `VAR=""` all count as empty, so there is nothing to double-check by hand.
 
@@ -78,10 +78,11 @@ curl -s -o /dev/null -c /tmp/cj -w '%{http_code}\n' -d "username=$WEB_USER&passw
 curl -s -o /dev/null -b /tmp/cj -w '%{http_code}\n' http://127.0.0.1:2023/          # 200
 rm -f /tmp/cj
 curl -s http://127.0.0.1:2023/litellm/health/readiness     # {"status":"healthy","db":"connected"}
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9119/    # 302 (hermes dashboard login gate)
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:9120/    # 302 (hermes Webapp login gate)
+curl -s http://127.0.0.1:9120/api/status                           # {"overall":"ok",...}
 curl -s -H 'Content-Type: application/json' \
   -d '{"provider":"basic","username":"'$HERMES_DASHBOARD_BASIC_AUTH_USERNAME'","password":"'$HERMES_DASHBOARD_BASIC_AUTH_PASSWORD'","next":"/"}' \
-  http://127.0.0.1:9119/auth/password-login     # {"ok":true,"next":"/"}
+  http://127.0.0.1:9120/auth/password-login     # {"ok":true,"next":"/"}
 ```
 
 ## 7. LiteLLM UI account, then lock the env login

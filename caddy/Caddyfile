@@ -57,12 +57,12 @@ http://:2023 {
 		}
 	}
 
-	# Hermes gateway keeps its own login; it rewrites its asset URLs from X-Forwarded-Prefix
+	# Hermes gateway Webapp keeps its own login; it rewrites its asset URLs from X-Forwarded-Prefix
 	redir /hermes /hermes/
 	handle /hermes/* {
 		route {
 			uri strip_prefix /hermes
-			reverse_proxy hermes:9119 {
+			reverse_proxy hermes:9120 {
 				header_up X-Forwarded-Prefix /hermes
 			}
 		}

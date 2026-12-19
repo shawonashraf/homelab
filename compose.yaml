@@ -80,8 +80,6 @@ services:
       PUID: 1000
       PGID: 1000
       HOMEPAGE_ALLOWED_HOSTS: ${HOMEPAGE_ALLOWED_HOSTS}
-      HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME}
-      HOMEPAGE_VAR_HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD}
     volumes:
       - ./homepage:/app/config
     restart: unless-stopped
@@ -178,16 +176,17 @@ services:
     container_name: hermes
     networks: [backend]
     ports:
-      - "127.0.0.1:9119:9119" # dashboard; caddy proxies /hermes/ to it
+      - "127.0.0.1:9120:9120" # gateway Webapp; caddy proxies /hermes/ to it
     environment:
-      HERMES_DASHBOARD: "1"
       HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?set in .env}
       HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?set in .env}
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET: ${HERMES_DASHBOARD_BASIC_AUTH_SECRET:-}
       LLM_BASE_URL: http://litellm:4000/litellm/v1
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
       LLM_MODEL_NAME: ${LLM_MODEL_NAME:-}
       EXA_API_KEY: ${EXA_API_KEY:-}
       HONCHO_PEER_NAME: ${HONCHO_PEER_NAME:?set in .env}
+      HERMES_WEBAPP_PUBLIC_URL: ${HERMES_WEBAPP_PUBLIC_URL:-}
     depends_on:
       litellm:
         condition: service_healthy
@@ -244,7 +243,64 @@ services:
           hermes config set model.default "$$MODEL"
         fi
         hermes config set terminal.cwd /workdirectory
+        hermes config set webapp.enabled true
+        hermes config set webapp.host 0.0.0.0
+        hermes config set webapp.port 9120
+        if [ -n "$$HERMES_WEBAPP_PUBLIC_URL" ]; then
+          hermes config set webapp.public_url "$$HERMES_WEBAPP_PUBLIC_URL"
+        fi
+        # Trust the backend Docker bridge subnet so Caddy's X-Forwarded-* headers
+        # (including X-Forwarded-Proto: https and X-Forwarded-Prefix: /hermes) are accepted,
+        # and ensure a persistent basic-auth signing secret so sessions survive restarts.
+        /opt/hermes/.venv/bin/python - <<'PY'
+        import ipaddress, os, secrets, socket, struct
+        from hermes_cli.config import load_config, save_config
+
+        subnet = None
+        try:
+            with open("/proc/net/route") as f:
+                for line in f.readlines()[1:]:
+                    fields = line.split()
+                    if len(fields) >= 8 and fields[0] == "eth0" and fields[2] == "00000000" and fields[7] != "00000000":
+                        dest = socket.inet_ntoa(struct.pack("<L", int(fields[1], 16)))
+                        mask = socket.inet_ntoa(struct.pack("<L", int(fields[7], 16)))
+                        net = ipaddress.ip_network(f"{dest}/{mask}", strict=False)
+                        if net.prefixlen > 0:
+                            subnet = str(net)
+                            break
+        except Exception:
+            pass
+
+        cfg = load_config()
+        changed = False
+        dash = cfg.get("dashboard")
+        if not isinstance(dash, dict):
+            dash = {}
+            cfg["dashboard"] = dash
+        if subnet:
+            proxies = list(dash.get("trusted_proxies") or [])
+            if subnet not in proxies:
+                proxies.append(subnet)
+                dash["trusted_proxies"] = proxies
+                changed = True
+        if not os.environ.get("HERMES_DASHBOARD_BASIC_AUTH_SECRET"):
+            basic = dash.get("basic_auth")
+            if not isinstance(basic, dict):
+                basic = {}
+                dash["basic_auth"] = basic
+            if not basic.get("secret"):
+                basic["secret"] = secrets.token_hex(32)
+                changed = True
+        if changed:
+            save_config(cfg)
+        PY
         if [ -n "$$EXA_API_KEY" ]; then hermes config set web.backend exa; fi
+        # Hermes Mobile connector plugin (device pairing + E2E-encrypted push notifications).
+        # Persists in homelab-hermes-data; install failure is non-fatal.
+        if ! hermes plugins list --plain 2>/dev/null | grep -qw hermes-mobile-app-connector; then
+          hermes plugins install hermes-mobile-app-connector --yes-deps --enable \
+            || echo "hermes: WARNING hermes-mobile-app-connector plugin install failed" >&2
+        fi
         # Honcho memory: the plugin persists in the hermes-data volume, so the
         # install check makes this a no-op after the first start. Install failure
         # is non-fatal: fall back to built-in memory and start the gateway anyway.
@@ -274,17 +330,15 @@ services:
           hermes memory off \
             || echo "hermes: WARNING could not disable stale memory provider" >&2
         fi
+        hermes gateway restart --detach >/dev/null 2>&1 || true
         exec hermes gateway run
     healthcheck:
       test:
         - CMD-SHELL
         - |
           /opt/hermes/.venv/bin/python -c '
-          import urllib.request, urllib.error, sys
-          try:
-              urllib.request.urlopen("http://127.0.0.1:9119/", timeout=5)
-          except urllib.error.HTTPError:
-              sys.exit(0)
+          import urllib.request
+          urllib.request.urlopen("http://127.0.0.1:9120/api/status", timeout=5)
           '
       interval: 30s
       start_period: 120s

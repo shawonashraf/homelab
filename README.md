@@ -23,7 +23,7 @@ internet ── TLS terminator (e.g. Tailscale Funnel) ──> caddy 127.0.0.1:2
 | [homelab-auth](services/auth) | docker | 2024 (loopback) | Rust login page; stateless HMAC-signed session cookie, no database |
 | [homepage](homepage/) | docker | 3000 (loopback) | [gethomepage.dev](https://gethomepage.dev) dashboard with live status widgets |
 | [litellm](litellm/config.yaml) + postgres | docker | 4000 (loopback) | OpenAI- and Anthropic-compatible proxy, virtual keys, logs, spend; **models live in its database** |
-| hermes | docker | 9119 (loopback) | Hermes Agent gateway; memory via Honcho |
+| hermes | docker | 9120 (loopback) | Hermes Agent gateway + Webapp (browser & mobile); memory via Honcho |
 | honcho + honcho-deriver + honcho-db | docker | 8000 (loopback) | Self-hosted [Honcho](https://github.com/plastic-labs/honcho) memory server for hermes; all models served through LiteLLM |
 
 
@@ -51,7 +51,7 @@ Prerequisites: docker with the compose plugin.
    | `LITELLM_MASTER_KEY` | LiteLLM admin key; also what hermes uses | `sk-` + `openssl rand -hex 16` |
    | `LITELLM_SALT_KEY` | encrypts keys stored in LiteLLM's DB — never change after first start | `openssl rand -hex 32` |
    | `POSTGRES_PASSWORD` | LiteLLM's database | `openssl rand -hex 16` |
-   | `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` | hermes dashboard login | any username / `openssl rand -hex 16` |
+   | `HERMES_DASHBOARD_BASIC_AUTH_USERNAME` / `_PASSWORD` | hermes gateway Webapp login | any username / `openssl rand -hex 16` |
    | `HOMEPAGE_ALLOWED_HOSTS` | dashboard Host-header allowlist (DNS-rebinding guard; exact `host:port` matches) | `localhost:2023,127.0.0.1:2023` for local-only; add your public hostname when publishing |
    | `HONCHO_DB_PASSWORD` | the Honcho memory database | `openssl rand -hex 16` |
    | `HONCHO_MODEL` | Honcho's generation model; a LiteLLM chat model with tool calling | one of your LiteLLM models |
